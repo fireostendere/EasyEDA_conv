@@ -178,7 +178,7 @@ def fetched(project: dict[str, Any]) -> Path:
 
 def tried(project: dict[str, Any], own: bool) -> dict[str, Any]:
     """One public project: converted, proven and checked, and what the editor's own import makes of it."""
-    began, found = time.monotonic(), {k: project[k] for k in ("name", "tool", "repo", "commit", "license")}
+    began, found = time.monotonic(), {k: project[k] for k in ("name", "tool", "by", "repo", "commit", "license") if k in project}
     try:
         folder = fetched(project)
         sources = [folder / path for path in project["convert"]]
@@ -245,7 +245,7 @@ def table(found: list[dict[str, Any]]) -> str:
     own = any("own" in one for one in found)
     head = ["工程 / project", "来源 / from", "Gerber 层一致 / layers the same", "仅迁移后断开 / open only here", "DRC", "KiCad 在源工程中发现 / KiCad finds in the source"] + \
         (["自带导入：层一致，错误引脚 / own import: layers, pins on a wrong net"] if own else [])
-    rows = [[f"[{one['repo']}](https://github.com/{one['repo']}/tree/{one['commit']}) `{one['name']}`", one["tool"],
+    rows = [[f"[{one['repo']}](https://github.com/{one['repo']}/tree/{one['commit']}) `{one['name']}`", " · ".join(filter(None, (one["tool"], one.get("by")))),
              f"{one['layers'] - len(one['differ'])}/{one['layers']}" if "layers" in one else f"✗ {one.get('said', '')[:120]}".replace("|", "/").replace("\n", " "),
              str(len(one.get("open_only_here", []))), str(one.get("drc", "")), _source(one)] + ([_own(one) if "own" in one else ""] if own else []) for one in found]
     return "\n".join("| " + " | ".join(row) + " |" for row in (head, ["---"] * len(head), *rows)) + "\n"

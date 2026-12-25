@@ -195,9 +195,10 @@ class Project:
         except Error as error:
             raise ValueError(f"{path.name} is no project of Altium: {error}") from error
         named = [reader[s].get("documentpath") for s in reader.sections() if re.fullmatch(r"Document\d+", s)]
-        there = {p.name.lower(): p for p in path.parent.iterdir()}
+        beside = list(path.parent.iterdir())  # as they are spelled: macOS finds B.PcbDoc where b.PcbDoc lies
+        there = {p.name.lower(): p for p in beside}
         found = [path.parent.joinpath(*PureWindowsPath(n).parts) for n in named if n]
-        found = [p if p.is_file() else there.get(p.name.lower(), p) for p in found]
+        found = [p if p in beside or p.parent != path.parent and p.is_file() else there.get(p.name.lower(), p) for p in found]
         mode = reader["Design"].get("hierarchymode") if reader.has_section("Design") else None
         made = cls(dict.fromkeys(p for p in found if p.is_file()), int(mode) if (mode or "").isdigit() else AUTOMATIC)
         made.missing = [p.name for p in found if not p.is_file() and p.suffix.lower() in BOARDS | SHEETS]
