@@ -34,15 +34,14 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from . import easyeda_editor, easyeda_pro, kicad_legacy, kicad_rules
+from . import easyeda_editor, easyeda_pro, kicad_11, kicad_legacy, kicad_rules
 from .connectivity import open_nets
 from .board_reader import Board, Pad, Pour, Segment
 from .diptrace_easyeda import GRID, MIL, VERSION, Unsupported, _edges, _json, _m, _objects, _off, _pins, _pins_off, _ring, fit_rule
 from .easyeda_pro import MULTI, OUTLINE
 from .geom import Point, Shape, box_of, distance, point_segment_distance, polygon_area, segment_distance, stroke, transform
 from .kicad_board import _all, _one, _through, read_board
-from .kicad_legacy import _children
-from .sexpr import parse
+from .sexpr import _children, parse
 from .schematic_reader import Pin
 from .xml_load import parse_xml, read_bytes
 
@@ -83,6 +82,7 @@ class Source:
     joined: list[tuple[int, tuple[Point, ...], list[str]]]  # copper of footprints on their pads: layer, outline, nets
     joiners: set[str]  # the parts it is drawn in
     net: Callable[[str], str | None]  # what a net of the board's file is called here
+    twice: set[tuple[str, str]]  # pins of a designator that stands for two parts on the sheets: each is on a net of its own
     changed: Counter[str] = field(default_factory=Counter)
 
 
@@ -125,20 +125,24 @@ def netlist(root: Path, kicad_cli: str) -> ET.Element:
                               capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
         if done.returncode or not target.is_file():
             raise ValueError("KiCad did not export the netlist: " + (done.stderr or done.stdout).decode(errors="replace")[-600:])
-        return parse_xml(read_bytes(target))
+        return parse_xml(re.sub(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]", b"", read_bytes(target)))  # KiCad writes them into fields as they are
 
 
 def renewed(board: Path, kicad_cli: str, work: Path) -> Path:
-    """The board, or a copy that KiCad saved anew if the file is older than KiCad 7."""
-    version = re.search(r"\(version (\d+)\)", board.read_text(encoding="utf-8")[:400])
-    if version is None or int(version[1]) >= KICAD_7:
+    """The board, or a copy in the form KiCad 7 to 10 write: an older file is saved anew by KiCad."""
+    if kicad_11.version(text := board.read_text(encoding="utf-8")) < KICAD_7:
+        fresh = work / board.name
+        shutil.copyfile(board, fresh)
+        show = easyeda_editor._windows if kicad_cli.lower().endswith(".exe") else str
+        done = subprocess.run([kicad_cli, "pcb", "upgrade", show(fresh)], capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
+        if done.returncode:
+            raise ValueError("KiCad did not renew the board: " + (done.stderr or done.stdout).decode(errors="replace")[-600:])
+        text = fresh.read_text(encoding="utf-8")
+        board = fresh
+    if (ten := kicad_11.as_ten(text)) == text:
         return board
     fresh = work / board.name
-    shutil.copyfile(board, fresh)
-    show = easyeda_editor._windows if kicad_cli.lower().endswith(".exe") else str
-    done = subprocess.run([kicad_cli, "pcb", "upgrade", show(fresh)], capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
-    if done.returncode:
-        raise ValueError("KiCad did not renew the board: " + (done.stderr or done.stdout).decode(errors="replace")[-600:])
+    fresh.write_text(ten, encoding="utf-8")
     return fresh
 
 
@@ -209,24 +213,35 @@ def as_on_sheets(pins: dict[tuple[str, str], str | None], board: Board) -> dict[
     return found
 
 
-def read_source(board: Path, kicad_cli: str, work: Path) -> Source:
+def read_source(board: Path, kicad_cli: str, work: Path, joined_sheets: Path | None = None, alone: bool = False) -> Source:
+    """What is converted. For a project of another tool, `joined_sheets` are its sheets with names that reach as far as
+    there: the netlist is taken from these, and nets keep the names the tool gave them on the board. A board may stand
+    `alone`, without sheets."""
     root, lost = board.with_suffix(".kicad_sch"), Counter[str]()
-    if not root.is_file():
+    if not root.is_file() and not alone:
         if not (old := root.with_suffix(".sch")).is_file():
             raise ValueError(f"no schematic beside the board: {root}")
         root = kicad_legacy.upgraded(old, kicad_cli, work, lost)
-    tree = netlist(root, kicad_cli)
-    pins: dict[tuple[str, str], str | None] = {}
+    tree = ET.Element("export") if alone else netlist(joined_sheets or root, kicad_cli)
+    nets: dict[tuple[str, str], set[str | None]] = defaultdict(set)
     classes: dict[str, list[str]] = defaultdict(list)
     for net in tree.findall("nets/net"):
         name, nodes = net.get("name") or "", net.findall("node")
-        alone = name.startswith("unconnected-(")
-        for node in nodes:
-            pins[node.get("ref") or "", node.get("pin") or ""] = None if alone else name
+        on = sorted({(n.get("ref") or "", n.get("pin") or "") for n in nodes})
+        idle = name.startswith("unconnected-(")  # so it calls a net marked as not connected, however many pins are on it
+        open_pin = idle and len(on) == 1
+        if idle and not open_pin:
+            name = name.replace("unconnected-(", "Net-(", 1)
+        elif not name and on:  # a power port without a name
+            name = f"Net-({on[0][0]}-Pad{on[0][1]})"
+        for pin in on:
+            nets[pin].add(None if open_pin else name)
         kind = next((c for c in (net.get("class") or "").split(",") if c != "Default"), "")
-        if kind and not alone:
+        if kind and not open_pin:
             classes[kind].append(name)
-    if not pins:
+    pins = {pin: name for pin, (name, *more) in nets.items() if not more}
+    twice = nets.keys() - pins.keys()
+    if not pins and not alone:
         raise ValueError(f"KiCad finds no parts in {root.name}: open it with its board in KiCad and save it")
     project = board.with_suffix(".kicad_pro")
     settings = json.loads(project.read_text(encoding="utf-8")) if project.is_file() else {}
@@ -234,9 +249,17 @@ def read_source(board: Path, kicad_cli: str, work: Path) -> Source:
         settings, classes = old_rules(board)
     fresh = renewed(board, kicad_cli, work)
     there = read_board(fresh)
+    outer = [frozenset({side}) for side in sorted({0, len(there.layers) - 1})]
+    if both := [p for p in there.pads if p.part and p.layers is None and not p.hole]:  # EasyEDA's importer keeps the upper one alone
+        there.pads = [q for p in there.pads for q in ([replace(p, layers=side) for side in outer] if p in both else [p])]
     idle = unconnected(there, pins)
     renamed = as_on_sheets(pins, replace(there, pads=[replace(p, net=None if not p.net or plain(p.net) in idle else plain(p.net))
                                                       for p in there.pads]))
+    if joined_sheets:
+        own = {new: old for old, new in renamed.items() if old not in pins.values()}
+        pins = {pin: own.get(name or "", name) for pin, name in pins.items()}
+        classes = defaultdict(list, {kind: [own.get(n, n) for n in nets] for kind, nets in classes.items()})
+        renamed = {old: new for old, new in renamed.items() if new not in own}
     net = lambda name: None if not name or plain(name) in idle else renamed.get(plain(name), plain(name))  # noqa: E731
     dust = [s for s in there.segments if s.length < DUST]
     drilled, milled = [], []  # the importer makes a hole of a round cut-out
@@ -263,12 +286,14 @@ def read_source(board: Path, kicad_cli: str, work: Path) -> Source:
         return {comp.get("ref") or "" for comp in tree.findall("components/comp")
                 if {p.get("name") for p in comp.findall("property")} & {*marks}}
 
-    source = Source(fresh, root, _pages(root, settings), pins, dict(classes), settings, marked("dnp", "exclude_from_bom"),
-                    marked("exclude_from_board"), sent, joined, joiners, net)
+    source = Source(fresh, root, [] if alone else _pages(root, settings), pins, dict(classes), settings, marked("dnp", "exclude_from_bom"),
+                    marked("exclude_from_board"), sent, joined, joiners, net, twice)
     if renamed:
         source.changed["nets of the board that join the same pins as a net of the sheets under another name: they have that name"] = \
             len(renamed)
     source.changed.update({f"{what}, left out": n for what, n in lost.items()})
+    if both:
+        source.changed["pads on all layers without a hole: one on each side of the board, none inside"] = len(both)
     if drilled:
         source.changed["round cut-outs of the board, holes there"] = len(drilled)
     if dust:
@@ -291,7 +316,8 @@ class Copies:
         self.words: dict[str, str] = {}  # key -> label
         self.twins = 0  # pins of one symbol with one number
         self.refs: dict[str, str] = {}  # a designator on the copy of the board -> the one that is not alone there
-        self.listed = {str(p[1]): p for p in _one(parse(source.root.read_text(encoding="utf-8")), "symbol_instances")}  # of KiCad 6
+        self.listed = {str(p[1]): p for p in _one(parse(source.root.read_text(encoding="utf-8")), "symbol_instances")} \
+            if source.pages else {}  # of KiCad 6
         self.files[source.board.name] = self.board_text()
         for i, page in enumerate(source.pages):
             stem = source.board.stem if not i else f"easyconv page {i}"
@@ -315,6 +341,8 @@ class Copies:
         named: set[str] = set()
         kinds: dict[str, list[str]] = defaultdict(list)  # a footprint's name -> what footprints of that name hold
         for name, a, b in _children(text):
+            if name == "via" and text.startswith("(via buried", a):  # the importer knows blind ones only, and takes these for through ones
+                edits.append((a, a + 11, "(via blind"))
             if name == "zone":
                 edits.append((a, b, self.teardrop(self.keepout(text[a:b]))))
             if name != "footprint":
@@ -347,6 +375,9 @@ class Copies:
                     edits.append((a + c, a + d, ""))
                 elif joiner and what.startswith("fp_") and re.search(r"\(layers?\s[^)]*\.Cu\b", piece):
                     edits.append((a + c, a + d, ""))
+                elif what == "pad" and '"*.Cu"' in piece and re.match(r"\(pad\s+\S+\s+(smd|connect)\b", piece):
+                    edits.append((a + c, a + d, "\n".join(re.sub(
+                        r'\(uuid "[^"]*"\)', f'(uuid "{uuid.uuid4()}")', piece.replace('"*.', f'"{side}.')) for side in "FB")))
                 elif what == "pad" and re.match(r"\(pad\s+\S+\s+np_thru_hole\b", piece) and not re.search(r"\(layers\s[^)]*\.Cu\b", piece):
                     edits.append((a + c, a + d, self.bare_hole(piece)))
         if inside := sum("(keepout" in m for m in moved):
@@ -597,8 +628,8 @@ def unconnected(board: Board, pins: dict[tuple[str, str], str | None]) -> set[st
     for p in board.pads:
         if p.part and p.net and p.net not in copper:
             pads[p.net].append(p)
-    return {plain(net) for net, on in pads.items() if net.startswith("unconnected-(")
-            or net.startswith("Net-(") and len({(p.owner, p.number) for p in on}) == 1 and pins.get((on[0].owner, on[0].number), "") is None}
+    return {plain(net) for net, on in pads.items() if len({(p.owner, p.number) for p in on}) == 1 and (
+            net.startswith("unconnected-(") or net.startswith("Net-(") and pins.get((on[0].owner, on[0].number), "") is None)}
 
 
 # ---- the importer and what it made
@@ -732,6 +763,9 @@ class Mended:
         if len(self.of("PCB")) != 1:
             raise ValueError(f"EasyEDA's importer made {len(self.of('PCB'))} boards")
         pcb = self.meta(self.of("PCB")[0][1])
+        if not self.copies.titles:  # a board alone
+            pcb["title"] = self.title
+            return
         home = next((i for i, r in self.of("SCH") if self.meta(r)["board"] == pcb["board"]), None)
         pages = {self.meta(r)["title"]: r for _, r in self.of("SCH_PAGE")}
         if home is None or pages.keys() != self.copies.titles.keys():
@@ -750,6 +784,8 @@ class Mended:
 
     def name_nets(self) -> None:
         """What is drawn as one net gets the name KiCad gives it, on its wires, flags and ports."""
+        if not self.copies.titles:
+            return
         kinds = {i: self.meta(r).get("docType") for i, r in self.of("SYMBOL")}
         pages = {self.meta(r)["zIndex"]: (r, self.attrs(r)) for _, r in self.of("SCH_PAGE")}
         flags = {(z, h["id"]) for z, (records, attrs) in pages.items() for h, _ in records
@@ -1034,6 +1070,15 @@ class Mended:
                 if p.part:
                     pads[p.owner, p.number].append(p)
             sides.append(pads)
+        facts = lambda p: (*(p.at if p.hole else p.shape.centre()), *p.shape.box, p.hole, area(p))  # noqa: E731
+        pairs: dict[tuple[str, str], dict[int, tuple[float, Pad]]] = {}  # for each pad here, in the order of the records: KiCad's
+        for key, theirs in sides[1].items():
+            pairs[key], used = {}, set()
+            for off, i, j in sorted((max(abs(a - b) for a, b in zip(facts(p), facts(q))), i, j)
+                                    for i, p in enumerate(theirs) for j, q in enumerate(sides[0].get(key, []))):
+                if i not in pairs[key] and j not in used:
+                    pairs[key][i] = off, sides[0][key][j]
+                    used.add(j)
         for head, part in board:
             mine = attrs.get(head["id"], {}) if head["type"] == "COMPONENT" else {}
             footprint = (mine.get("Footprint") or {}).get("value")
@@ -1047,16 +1092,14 @@ class Mended:
                 x, y = transform((p[0] - at[0], p[1] - at[1]), angle=-turn)
                 return x / MIL, (-y if under else y) / MIL
 
+            nth: Counter[str] = Counter()
             for kind, pad in docs[footprint]:
                 if kind["type"] != "PAD":
                     continue
-                centre = transform((pad["centerX"] * MIL, pad["centerY"] * MIL), at=at, angle=turn, flip_y=under)
-                ours, theirs = (min(side[ref, str(pad["num"])], key=lambda p: math.dist(p.shape.centre(), centre), default=None)
-                                for side in sides)
-                if ours is None or theirs is None:
-                    continue
-                if f"{ref}.{pad['num']}" not in self.source.sent.stats["holed"] and max(abs(a - b) for a, b in zip(
-                        (*ours.at, *ours.shape.box, ours.hole, area(ours)), (*theirs.at, *theirs.shape.box, theirs.hole, area(theirs)))) < 2e-3:
+                number = str(pad["num"])
+                off, ours = pairs.get((ref, number), {}).get(nth[number], (0.0, None))
+                nth[number] += 1
+                if ours is None or off < 2e-3 and f"{ref}.{number}" not in self.source.sent.stats["holed"]:
                     continue
                 points, r = [inside(p) for p in ours.shape.points], ours.shape.radius / MIL
                 x, y = middle = inside(ours.shape.centre())
@@ -1142,9 +1185,8 @@ class Mended:
         for head, fields in records:  # a via from the top to the bottom is no blind one, whatever its file calls it
             if head["type"] == "VIA" and fields["viaType"] == "BLIND" and fields.get("ruleName") == "F.Cu-B.Cu":
                 fields.update(viaType="NORMAL", ruleName=None)
-        (_, schematic), = self.of("SCH")
         for name, nets in self.source.classes.items():
-            schematic.append([{"type": "NET_CLASS", "ticket": 1, "id": _json(["NET_CLASS", name])}, {"nets": nets}])
+            self.of("SCH")[0][1].append([{"type": "NET_CLASS", "ticket": 1, "id": _json(["NET_CLASS", name])}, {"nets": nets}])
 
     def kicad_pour(self, record: dict[str, Any]) -> Pour:
         """The KiCad zone a poured area came from: of its net, the one whose box is nearest."""
@@ -1170,6 +1212,8 @@ def _facts(board: Board, custom: set[tuple[str, str]]) -> dict[str, list[Any]]:
     # some of the tracks left out as dust the importer keeps
     board = replace(board, segments=[s for s in board.segments if s.length > DUST - 1e-4], keepouts=[(frozenset(board.layers) if on is None else on, shape) for on, shape in board.keepouts],
                     pads=[replace(p, owner="") if p.part and re.fullmatch(r"ie\d+", p.owner) else p for p in board.pads])
+    # a drawn pad stands on a point of its copper, each program on one of its own
+    board.pads = [replace(p, at=p.shape.centre()) if p.part and (p.owner, p.number) in custom and not p.hole else p for p in board.pads]
     return {**_objects(board), "cut-outs": [((), box_of(ring)) for ring in board.stats["cutouts"]],
             "copper in footprints": [((owner, layer), shape.box) for owner, layer, shape in board.stats["footprint_copper"]],
             "areas of custom pads": [((p.owner, p.number), (*p.at, area(p))) for p in board.pads
@@ -1185,17 +1229,27 @@ def board_off(here: Board, there: Board) -> dict[str, list[str]]:
 def compare(source: Source, project: Path) -> tuple[list[str], dict[str, int]]:
     """Differences between KiCad's files and `project` as this package reads each, and how much was compared."""
     off = [line for lines in board_off(source.sent, easyeda_pro.read_board(project)).values() for line in lines]
+    if not source.pages:
+        return off, _counted(source)
     # what is numbered with a # is no part to KiCad
-    found = {pin: net for pin, net in _pins(easyeda_pro.read_schematic(project)).items() if not pin[0].startswith("#")}
+    found = {pin: net for pin, net in _pins(easyeda_pro.read_schematic(project)).items()
+             if not pin[0].startswith("#") and pin not in source.twice}
     off += _pins_off(source.pins, found, "sheets")
-    return off, {"pins": len(source.pins), **{k: len(v) for k, v in _facts(source.sent, source.sent.stats["custom"]).items() if v}}
+    return off, {"pins": len(source.pins), **_counted(source)}
+
+
+def _counted(source: Source) -> dict[str, int]:
+    return {k: len(v) for k, v in _facts(source.sent, source.sent.stats["custom"]).items() if v}
 
 
 def disagreements(source: Source) -> list[str]:
     """Where KiCad's own sheets and board differ: both are carried over as they are."""
+    if not source.pages:
+        return []
     pads = {(p.owner, p.number): p.net for p in source.sent.pads if p.part and p.number}
-    parts = {ref for ref, _ in source.pins}
-    return [f"{r}.{n}: {net} on the sheet, {pads[r, n]} on the board" for (r, n), net in source.pins.items()
+    parts = {ref for ref, _ in source.pins} | {ref for ref, _ in source.twice}
+    return [f"{r}: two parts on the sheets have this designator" for r in sorted({r for r, _ in source.twice})] + \
+        [f"{r}.{n}: {net} on the sheet, {pads[r, n]} on the board" for (r, n), net in source.pins.items()
             if (r, n) in pads and net != pads[r, n]] + \
         [f"{r}.{n}: {net} on the board, no such pin on the sheet" for (r, n), net in pads.items()
          if net and (r, n) not in source.pins and r in parts] + \
@@ -1286,7 +1340,8 @@ def _path_on(pour: list[Island], lands: list[Shape], goal: list[Island], ends: l
     return None
 
 
-def convert(board: Path, out: Path, editor: str, *, title: str | None = None, kicad_cli: str | None = None) -> dict[str, Any]:
+def convert(board: Path, out: Path, editor: str, *, title: str | None = None, kicad_cli: str | None = None,
+            joined: Path | None = None, alone: bool = False) -> dict[str, Any]:
     """Write the project at `out` and return the report. Raises ValueError and leaves `out` as it was when the
     project read back is not what KiCad's files hold."""
     if out.suffix.lower() not in (".epro2", ".eprj2"):
@@ -1299,7 +1354,7 @@ def convert(board: Path, out: Path, editor: str, *, title: str | None = None, ki
     made: Path | None = None
     try:
         with tempfile.TemporaryDirectory() as folder:
-            source = read_source(board, _local(kicad_cli) if kicad_cli else _kicad(), Path(folder))
+            source = read_source(board, _local(kicad_cli) if kicad_cli else _kicad(), Path(folder), joined, alone)
             copies = Copies(source)
             mended = Mended(run_importer(editor, copies, Path(folder)), copies, title, Path(folder))
         _pack(draft, title, mended.stream())
@@ -1337,14 +1392,21 @@ def convert(board: Path, out: Path, editor: str, *, title: str | None = None, ki
     return report
 
 
-def _kicad() -> str:
-    places = [Path("/mnt/c/Program Files/KiCad"), Path("C:/Program Files/KiCad")]
-    installed = sorted((p for place in places for p in place.glob("*/bin/kicad-cli.exe")),
-                       key=lambda p: [int(n) for n in re.findall(r"\d+", p.parts[-3])])
-    found = shutil.which("kicad-cli") or (str(installed[-1]) if installed else "")
-    if not found:
-        raise ValueError("KiCad gives the netlist to compare with: install it or give --kicad-cli")
-    return found
+def _kicad(least: int = 0) -> str:
+    """kicad-cli: on PATH, else the newest release up to KiCad 10, which most have. The importers of other tools' files
+    came with version 11, `least` for them."""
+    places = [p for drive in ("/mnt/c", "C:/") for p in (Path(drive, "Program Files"), *Path(drive, "Users").glob("*/AppData/Local/Programs"))]
+    installed = {p: [int(n) for n in re.findall(r"\d+", p.parts[-3])] or [0]
+                 for place in places for shape in ("KiCad/*", "KiCad*") for p in place.glob(f"{shape}/bin/kicad-cli.exe")}
+    if on_path := shutil.which("kicad-cli"):
+        said = subprocess.run([on_path, "version"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout if least else ""
+        if not least or int((re.match(r"\d+", said) or ["0"])[0]) >= least:
+            return on_path
+    fit = [p for p, v in installed.items() if v[0] >= least] if least else [p for p, v in installed.items() if v[0] < 11] or list(installed)
+    if not fit:
+        raise ValueError(f"KiCad {least} or newer reads the files of other tools: install it or give --kicad-cli" if least else
+                         "KiCad gives the netlist to compare with: install it or give --kicad-cli")
+    return str(max(fit, key=installed.__getitem__))
 
 
 def main(argv: list[str] | None = None) -> int:

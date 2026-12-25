@@ -5,26 +5,17 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import Counter
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
 from .easyeda_pro import _arc, _rings
 from .geom import Point, Shape, keyholed, merged, opened, polygon_area, signed_area, stroke, transform
-from .sexpr import parse
+from .kicad_11 import as_ten
+from .sexpr import _all, _one, parse
 
 MIL = 0.0254
 CIRCLE = 48  # chords of a drawn circle
-
-
-def _all(node: list[Any], *names: str) -> Iterator[list[Any]]:
-    return (c for c in node if isinstance(c, list) and c and c[0] in names)
-
-
-def _one(node: list[Any], name: str) -> list[Any]:
-    """What stands behind `name` in its first record; [] without one."""
-    return next((c[1:] for c in _all(node, name)), [])
 
 
 def _one_list(node: list[Any], name: str) -> list[Any]:
@@ -140,7 +131,7 @@ def _land(pad: list[Any], what: str, holed: set[str]) -> tuple[list[Point], floa
 
 def read_board(path: Path) -> Board:
     data = path.read_bytes()
-    tree = parse(data.decode("utf-8"))
+    tree = parse(as_ten(data.decode("utf-8")))
     if tree[0] != "kicad_pcb":
         raise ValueError(f"{path} is not a KiCad board")
     named = [str(row[1]) for row in _one(tree, "layers") if isinstance(row, list) and str(row[1]).endswith(".Cu")]

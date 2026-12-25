@@ -16,26 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from .easyeda_editor import _windows
-from .kicad_board import _all, _one
-from .sexpr import TOKEN, parse
+from .sexpr import _all, _children, _one, parse
 
 SHAPES = {"Input": "input", "Output": "output", "BiDi": "bidirectional", "3State": "tri_state", "UnSpc": "passive",
           "I": "input", "O": "output", "B": "bidirectional", "T": "tri_state", "U": "passive"}
 SIDES = {"L": 180, "R": 0, "T": 90, "B": 270}
-
-
-def _children(text: str) -> Iterator[tuple[str, int, int]]:
-    """Name and place of each list directly inside the list `text` is."""
-    depth = begin = 0
-    for token in TOKEN.finditer(text):
-        if token[0] == "(":
-            depth += 1
-            if depth == 2:
-                begin = token.start()
-        elif token[0] == ")":
-            depth -= 1
-            if depth == 1:
-                yield re.split(r"[\s()]", text[begin + 1:begin + 60], maxsplit=1)[0], begin, token.end()
 
 
 def _q(text: str) -> str:
