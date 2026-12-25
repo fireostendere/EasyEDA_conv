@@ -8,6 +8,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from configparser import ConfigParser, Error
+from dataclasses import dataclass, field
 from itertools import combinations_with_replacement
 from pathlib import Path, PureWindowsPath
 
@@ -21,8 +22,37 @@ IDS = uuid.UUID("6f9619ff-8b86-d011-b42d-00cf4fc964ff")  # KiCad makes the path 
 KINDS = {"Track": "{0}.Type == 'Track'", "SMDPad": "{0}.Type == 'Pad' && {0}.Pad_Type == 'SMD'",
          "THPad": "{0}.Type == 'Pad' && {0}.Pad_Type == 'Through-hole'", "Via": "{0}.Type == 'Via'", "Region": "{0}.Type == 'Graphic'",
          "Poly": "{0}.Type == 'Zone'"}  # Altium's kinds of copper, but for texts, in the words of KiCad's custom rules
+LIMITS = {"BoardOutlineClearance": "min_copper_edge_clearance", "HoleToHoleClearance": "min_hole_to_hole"}  # rules KiCad has a number for
 WORDS = {"all": tuple(KINDS), "istrack": ("Track",), "ispad": ("SMDPad", "THPad"), "isvia": ("Via",), "isthruvia": ("Via",),
          "inpolygon": ("Poly",), "inpoly": ("Poly",), "inlayerclass('signal layers')": tuple(KINDS)}  # of Altium's queries
+
+
+@dataclass
+class Clearances:
+    """What KiCad's importers leave out of a board's rules, in mm."""
+    tables: dict[str, dict[tuple[str, str], float]]  # of which nets, in KiCad's words, "" for all -> two kinds of copper -> their gap
+    odd: list[str]  # rules that say more than nets and kinds of copper
+    limits: dict[str, float] = field(default_factory=dict)  # numbers of KiCad's board setup
+    edges: dict[str, float] = field(default_factory=dict)  # a kind of copper -> its gap to the board's edge, where it has one of its own
+    pair: tuple[float, float] | None = None  # between the two tracks of a differential pair: the least and the usual gap
+
+    @property
+    def least(self) -> float | None:
+        return min(self.tables[""].values(), default=None)
+
+    def written(self) -> str:
+        """As KiCad's custom rules."""
+        said = ["(version 1)"]
+        for nets, table in self.tables.items():
+            for pair, gap in table.items():
+                for a, b in {pair, pair[::-1]} if nets else (pair,):  # the net may be that of either
+                    when = " && ".join(filter(None, (nets, KINDS[a].format("A"), KINDS[b].format("B"))))
+                    said.append(f'(rule "Clearance of {a} and {b}" (condition {_quoted(when)}) (constraint clearance (min {gap:.5f}mm)))')
+        for kind, gap in self.edges.items():
+            said.append(f'(rule "Clearance of {kind} and the edge" (condition {_quoted(KINDS[kind].format("A"))}) (constraint edge_clearance (min {gap:.5f}mm)))')
+        if self.pair:
+            said.append('(rule "Gap of a pair" (constraint diff_pair_gap (min {:.5f}mm) (opt {:.5f}mm)))'.format(*self.pair))
+        return "\n".join(said) + "\n"
 
 
 def records(path: Path) -> list[dict[str, str]]:
@@ -95,19 +125,30 @@ def _alternatives(query: str) -> list[tuple[str, tuple[str, ...]]]:
     return found
 
 
-def clearances(found: list[dict[str, str]]) -> tuple[str, float | None, list[str]]:
-    """The clearance rules among `found` as KiCad's custom rules: its importer takes one number for all copper of the board. Then
-    the least of them, in mm, that goes for all nets, and the names of those that say more than nets and kinds of copper."""
+def clearances(found: list[dict[str, str]]) -> Clearances:
+    """The clearance rules among `found`: KiCad's importer takes one number for all copper of the board."""
     tables: dict[str, dict[tuple[str, str], float]] = {"": {}}
-    holes, odd = None, []
+    odd: list[str] = []
+    limits: dict[str, float] = {}
+    edges: dict[str, float] = {}
+    pairs: list[tuple[float, float]] = []
     mm = lambda text: float(text) * 0.0254  # noqa: E731
     for row in found:
-        if row.get("RULEKIND") != "Clearance":
+        if row.get("RULEKIND") == "DiffPairsRouting" and "MINLIMIT" in row:
+            least = mm(row["MINLIMIT"].removesuffix("mil"))
+            pairs.append((least, max(least, mm(row.get("MOSTFREQGAP", row["MINLIMIT"]).removesuffix("mil")))))
+        if row.get("RULEKIND") not in ("Clearance", *LIMITS):
             continue
         try:
             usual = mm(row["GAP"].removesuffix("mil"))
             own = {frozenset(k.replace("ClearanceObj_", "") for k in pair.split("-")): mm(value) / 10000
                    for pair, _, value in (p.partition(":") for p in row.get("OBJECTCLEARANCES", "").split(";") if p)}
+            if limit := LIMITS.get(row["RULEKIND"]):
+                if _bare(row["SCOPE1EXPRESSION"]).lower() != "all" or _bare(row["SCOPE2EXPRESSION"]).lower() != "all":
+                    raise ValueError(row["SCOPE1EXPRESSION"])
+                limits[limit] = usual
+                edges.update({k: own[pair] for k in KINDS if (pair := frozenset((k, "OutlineEdge"))) in own})
+                continue
             sides = [(a, b) for a in _alternatives(row["SCOPE1EXPRESSION"]) for b in _alternatives(row["SCOPE2EXPRESSION"])]
             if row.get("NETSCOPE") == "SameNet" or row.get("LAYERKIND", "SameLayer") != "SameLayer" or any(a[0] and b[0] for a, b in sides):
                 raise ValueError(row["NETSCOPE"])
@@ -120,16 +161,8 @@ def clearances(found: list[dict[str, str]]) -> tuple[str, float | None, list[str
                 table.update({(a, b): own.get(frozenset((a, b)), usual) for a, b in combinations_with_replacement(KINDS, 2)
                               if a in ones and b in others or b in ones and a in others})
             if not nets and set(ones) == set(others) == set(KINDS):
-                holes = min(own.get(frozenset((k, "Hole")), usual) for k in KINDS)
-    said = ["(version 1)"]
-    for nets, table in tables.items():
-        for pair, gap in table.items():
-            for a, b in {pair, pair[::-1]} if nets else (pair,):  # the net may be that of either
-                when = " && ".join(filter(None, (nets, KINDS[a].format("A"), KINDS[b].format("B"))))
-                said.append(f'(rule "Clearance of {a} and {b}" (condition {_quoted(when)}) (constraint clearance (min {gap:.5f}mm)))')
-    if holes is not None:
-        said.append(f'(rule "Clearance of holes" (constraint hole_clearance (min {holes:.5f}mm)))')
-    return "\n".join(said) + "\n", min(tables[""].values(), default=None), odd
+                limits["min_hole_clearance"] = min(own.get(frozenset((k, "Hole")), usual) for k in KINDS)
+    return Clearances(tables, odd, limits, edges, min(pairs, default=None))  # shortcut: the loosest rule for all pairs, till one has more kinds of them
 
 
 def _quoted(text: str) -> str:
