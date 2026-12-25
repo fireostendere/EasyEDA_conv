@@ -597,7 +597,7 @@ class Written:
     def library_text(self, name: str, source: Rows) -> str:
         items, kind = self.footprint(source, 0.0, False, "", lambda _: "", "")
         hidden = "(hide yes) (effects (font (size 1 1) (thickness 0.15)))"
-        return "\n ".join([f'(footprint {quoted(name)} (version 20240108) (generator "makepcb") (layer "F.Cu")',
+        return "\n ".join([f'(footprint {quoted(name)} (version 20240108) (generator "easyconv") (layer "F.Cu")',
                             f'(property "Reference" "REF**" (at 0 0 0) (layer "F.SilkS") {hidden})',
                             f'(property "Value" {quoted(name)} (at 0 0 0) (layer "F.Fab") {hidden})', f"(attr {kind})", *items]) + ")\n"
 
@@ -743,7 +743,7 @@ class Written:
         setup = f"(setup {stack}(pad_to_mask_clearance {num(solder)}) (pad_to_paste_clearance {num(paste)}) " \
                 f"(allow_soldermask_bridges_in_footprints yes) {xy('aux_axis_origin', self.origin)} {xy('grid_origin', self.origin)})"
         return "\n ".join([
-            f'(kicad_pcb (version 20240108) (generator "makepcb") (generator_version "1.0") (general (thickness {num(thick)})) (paper {size})',
+            f'(kicad_pcb (version 20240108) (generator "easyconv") (generator_version "1.0") (general (thickness {num(thick)})) (paper {size})',
             f"(title_block (title {quoted(self.project.names.get(self.key, '') or self.title)}))",
             f"(layers {' '.join(copper)} {' '.join(f'({i} {quoted(n)} user)' for i, n in KICAD_LAYERS)})", setup,
             *(f"(net {i} {quoted(n)})" for n, i in self.numbers.items()), *body]) + ")\n"

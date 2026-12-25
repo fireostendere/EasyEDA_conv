@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "easyeda-conv"
+version = "0.1.0"
+description = "Projects of other PCB tools as EasyEDA Pro projects, read back and compared with their source"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/fireostendere/EasyEDA_conv"
+Issues = "https://github.com/fireostendere/EasyEDA_conv/issues"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/easyeda_conv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

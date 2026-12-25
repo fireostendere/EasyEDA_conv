@@ -8,9 +8,9 @@ import zipfile
 
 import pytest
 
-from makepcb.board_reader import read_board
-from makepcb.geom import Shape, distance
-from makepcb.run import run_gates
+from easyeda_conv.board_reader import read_board
+from easyeda_conv.geom import Shape, distance
+from easyeda_conv.schematic_reader import read_schematic
 
 MIL = 0.0254
 R0603 = [
@@ -138,14 +138,6 @@ def test_the_editor_database_reads_the_same(tmp_path, epro):
     assert box(pad(a, "R1", "2")) == 32 and box(pad(b, "R1", "2")) == 60 and box(pad(b, "R2", "2")) == 34
 
 
-def test_every_board_gate_runs_on_it(epro):
-    gates = run_gates(epro)
-    assert len(gates) == 32 and {g.id for g in gates} >= {"PCB-UNROUTED", "PCB-CLEARANCE", "PCB-NETLIST"}
-    assert all(g.status in ("PASS", "FAIL", "REMARK", "NOT_RUN") for g in gates)
-    unrouted = next(g for g in gates if g.id == "PCB-UNROUTED")
-    assert unrouted.status == "FAIL" and any("GND" in f.objects for f in unrouted.findings)  # GND is not routed here
-
-
 def test_a_file_that_is_no_project_is_refused(tmp_path):
     path = tmp_path / "x.epro"
     path.write_bytes(b"not a project")
@@ -216,7 +208,6 @@ def project(tmp_path):
 
 
 def test_nets_are_worked_out_from_where_pins_and_wires_lie(project):
-    from makepcb.schematic_reader import read_schematic
     sch = read_schematic(project)
     assert [s.name for s in sch.sheets.values()] == ["Power"]
     nets = {net.name: sorted(f"{sch.parts[p].refdes}.{sch.parts[p].pins[i].number}" for p, i in net.pins
@@ -231,27 +222,6 @@ def test_nets_are_worked_out_from_where_pins_and_wires_lie(project):
     assert sum(p.port for p in sch.parts.values()) == 3  # two flags and a port; the sheet's frame is no part
     wire = next(w for net in sch.nets for w in net.wires if w.points[0] == pytest.approx((120 * 0.254, 100 * 0.254)))
     assert wire.ends[0].kind == "Pin" and sch.parts[str(wire.ends[0].obj)].refdes == "R1" and wire.ends[1].kind == "Wire"
-
-
-def test_a_project_is_checked_whole_the_board_against_its_own_sheets(project):
-    gates = {g.id: g for g in run_gates(project)}
-    assert len(gates) == 46  # 14 for the sheets, 32 for the board
-    netlist = gates["PCB-NETLIST"]
-    assert netlist.status == "PASS", [f.message for f in netlist.findings]
-    assert netlist.numbers["schematic_nets"] == netlist.numbers["board_nets"] == 2
-    assert gates["SCH-WIRE-FORM"].status == "NOT_RUN" and "DipTrace" in gates["SCH-WIRE-FORM"].note
-
-
-def test_a_changed_wire_shows_in_the_netlist_gate(project, tmp_path):
-    moved = tmp_path / "moved.epro"
-    with zipfile.ZipFile(project) as src, zipfile.ZipFile(moved, "w") as dst:
-        for item in src.infolist():
-            data = src.read(item.filename)
-            if item.filename.endswith(".esch"):  # J1 pin 2 now goes to SIG, not to GND
-                data = data.replace(b"[250, 320, 250, 150], [250, 150, 300, 150]", b"[250, 320, 250, 250], [250, 250, 200, 250]")
-            dst.writestr(item, data)
-    netlist = next(g for g in run_gates(moved) if g.id == "PCB-NETLIST")
-    assert netlist.status == "FAIL" and any("J1" in " ".join(f.objects) + f.message for f in netlist.findings)
 
 
 def test_an_outline_drawn_in_pieces_is_one_ring(tmp_path, epro):
@@ -286,71 +256,11 @@ def test_a_project_with_two_boards_asks_which(project, tmp_path):
         dst.writestr("PCB/b2.epcb", text([r for r in board() if r[0] != "LINE"]))
         dst.writestr("SHEET/sch2/1.esch", text([r for r in sheet() if r[:2] != ["WIRE", "w1"]]))
     with pytest.raises(ValueError, match="holds 2 boards.*two.epro#PCB1"):
-        run_gates(two)
-    first = {g.id: g for g in run_gates(two, document="PCB1")}
-    second = {g.id: g for g in run_gates(two.with_name("two.epro#pcb2"))}
-    assert first["PCB-NETLIST"].status == "PASS"
-    assert second["PCB-NETLIST"].status == "FAIL"  # its own sheet lacks the wire the board's nets still have
-
-
-# --- edits written back -----------------------------------------------------------------------------------------
-
-def edits_for(b):
-    sig = [s for s in b.segments if s.net == "SIG" and s.layer == 0]
-    a, corner, c = sig[0].a, sig[0].b, sig[1].b
-    return [
-        {"net": "SIG", "layer": "Top", "width": 0.3, "old": [list(a), list(corner), list(c)], "new": [list(a), list(c)]},
-        {"op": "add", "net": "GND", "width": 0.25, "via": {"pad": 0.6, "drill": 0.3},
-         "points": [[5.0, 5.0], [8.0, 5.0], [8.0, 9.0]], "layers": ["Top", "Bottom"]},
-        {"op": "remove", "net": "SIG", "layer": "Bottom", "points": [list(s) for s in (b.segments[2].a, b.segments[2].b)]},
-        {"op": "move", "ref": "R1", "dx": 1.0, "dy": 0.5, "rotate": 90.0, "about": [500 * MIL, 500 * MIL]},
-    ]
-
-
-@pytest.mark.parametrize("form", ["archive", "database"])
-def test_edits_go_into_a_copy_that_reads_back_as_the_proposal(tmp_path, epro, form):
-    from makepcb.cleanup import apply
-    from makepcb.easyeda_apply import write_edits
-    source = epro
-    if form == "database":
-        source = tmp_path / "demo.eprj"
-        db = sqlite3.connect(source)
-        db.execute("create table documents (uuid, title, docType, dataStr)")
-        db.execute("create table components (uuid, title, docType, dataStr)")
-        db.execute("create table attributes (key, value, device_uuid)")
-        pack = "base64" + base64.b64encode(gzip.compress(text(board()).encode())).decode()
-        db.execute("insert into documents values ('b1', 'PCB1', 3, ?)", (pack,))
-        db.executemany("insert into components values (?, ?, 4, ?)", [("fp-r", "R0603", text(R0603)), ("fp-j", "HDR", text(HEADER))])
-        db.commit()
-        db.close()
-    before = source.read_bytes()
-    b = read_board(source)
-    edits = edits_for(b)
-    out = tmp_path / ("out" + source.suffix)
-    write_edits(source, edits, out)
-    assert source.read_bytes() == before
-    got, want = read_board(out), apply(b, edits)
-    key = lambda s: (s.net, s.layer, *sorted((tuple(round(v, 3) for v in s.a), tuple(round(v, 3) for v in s.b))), round(s.width, 3))  # noqa: E731
-    assert sorted(map(key, got.segments)) == sorted(map(key, want.segments))
-    assert sum(p.via for p in got.pads) == 2 and len(got.segments) == len(b.segments) - 1 + 2 - 1
-    assert pad(got, "R1", "2").at == pytest.approx(pad(want, "R1", "2").at, abs=1e-3)
-    assert pad(got, "R1", "2").at == pytest.approx((500 * MIL - 10 * MIL + 1.0, 500 * MIL + 30 * MIL + 0.5), abs=1e-3)
-    assert got.outline == b.outline and len(got.pours) == 1  # what no edit names is still there
-    if form == "archive":
-        assert b"\n\n" not in zipfile.ZipFile(out).read("PCB/b1.epcb")
-
-
-def test_an_edit_that_does_not_fit_leaves_no_file(tmp_path, epro):
-    from makepcb.easyeda_apply import main, write_edits
-    out = tmp_path / "out.epro"
-    with pytest.raises(ValueError, match="no track from"):
-        write_edits(epro, [{"op": "remove", "net": "SIG", "layer": "Top", "points": [[1.0, 1.0], [2.0, 2.0]]}], out)
-    assert not out.exists()
-    with pytest.raises(ValueError, match="never written"):
-        write_edits(epro, edits_for(read_board(epro)), epro)
-    plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps({"schema": "makepcb.edits.v1", "source_sha256": "0" * 64, "edits": edits_for(read_board(epro))}))
-    assert main([str(epro), str(plan), "--out", str(out)]) == 2 and not out.exists()  # made from another revision
+        read_board(two)
+    boards, sheets = ([read(two.with_name(f"two.epro#{name}")) for name in ("PCB1", "pcb2")] for read in (read_board, read_schematic))
+    assert len(boards[0].segments) > len(boards[1].segments)
+    joined = [{(s.parts[p].refdes, i) for n in s.nets if len(n.pins) > 1 for p, i in n.pins} for s in sheets]
+    assert joined[0] > joined[1]  # the second board's own sheet lacks a wire
 
 
 # --- the archive of editor 3, and what else a board holds ------------------------------------------------------------
@@ -434,7 +344,6 @@ def whole_stream():
 
 
 def test_the_archive_of_editor_3_reads_as_the_same_project(project, tmp_path):
-    from makepcb.schematic_reader import read_schematic
     path = tmp_path / "full.epro2"
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("full.epru", whole_stream())
@@ -445,8 +354,6 @@ def test_the_archive_of_editor_3_reads_as_the_same_project(project, tmp_path):
     assert new.clearances == old.clearances and new.sizes == old.sizes
     nets = lambda s: sorted((n.name, sorted((s.parts[p].refdes, s.parts[p].pins[i].number) for p, i in n.pins)) for n in s.nets)  # noqa: E731
     assert nets(read_schematic(tmp_path / "full.epro2#PCB1")) == nets(read_schematic(project))
-    by_id = {g.id: g for g in run_gates(tmp_path / "full.epro2#PCB1")}
-    assert by_id["PCB-NETLIST"].status == "PASS", by_id["PCB-NETLIST"].findings
 
 
 def test_copper_fills_and_declared_pairs_are_read(tmp_path):
@@ -471,7 +378,7 @@ def test_copper_fills_and_declared_pairs_are_read(tmp_path):
 
 def test_the_database_of_editor_4_names_the_sheets_of_each_board(tmp_path):
     """An .eprj2: the same tables, plus the project's structure, which ties a board to its schematic."""
-    from makepcb import easyeda_pro
+    from easyeda_conv import easyeda_pro
     path = tmp_path / "v4.eprj2"
     db = sqlite3.connect(path)
     db.execute("create table documents (uuid, title, docType, dataStr)")
@@ -495,7 +402,7 @@ def test_the_database_of_editor_4_names_the_sheets_of_each_board(tmp_path):
 # --- the saved history of editor 4 -----------------------------------------------------------------------------------
 
 def test_the_history_cipher_is_aes_128_gcm():
-    from makepcb.easyeda_history import Gcm
+    from easyeda_conv.easyeda_history import Gcm
     # test cases 1 and 2 of the GCM specification; the editor itself uses nonces of 16 bytes
     assert Gcm(bytes(16)).encrypt(bytes(12), b"").hex() == "58e2fccefa7e3061367f1d57a4e7455a"
     assert Gcm(bytes(16)).encrypt(bytes(12), bytes(16)).hex() == "0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf"
@@ -515,7 +422,7 @@ SAVES = [("aa" * 16, None, 0), ("bb" * 16, "aa" * 16, 2)]  # id, the save before
 def history_project(path, first, *later):
     """An .eprj2 as editor 4 leaves it: `documents` as they were once, the saves in the history. `later` are the pieces
     of the second save, up to three."""
-    from makepcb.easyeda_history import Gcm
+    from easyeda_conv.easyeda_history import Gcm
     db = sqlite3.connect(path)
     db.execute("create table documents (uuid, title, docType, dataStr)")
     db.execute("insert into documents values ('b1', 'PCB1', 3, ?)", (text([r for r in board() if r[0] != "LINE"]),))  # out of date
@@ -545,7 +452,6 @@ def head(uuid, *rest):
 
 
 def test_a_project_saved_in_editor_4_is_read_from_its_history(project, tmp_path):
-    from makepcb.schematic_reader import read_schematic
     plain = history_project(tmp_path / "one.eprj2", whole_stream())
     old, new = read_board(project), read_board(tmp_path / "one.eprj2#PCB1")
     assert new.segments == old.segments and new.clearances == old.clearances and new.sizes == old.sizes
@@ -571,40 +477,6 @@ def test_a_history_with_a_hole_is_refused(tmp_path):
         read_board(tmp_path / "hole.eprj2#PCB1")
 
 
-@pytest.mark.parametrize("form", ["history", "archive"])
-def test_edits_go_into_a_stream_as_one_more_save(tmp_path, form):
-    from makepcb import easyeda_pro
-    from makepcb.cleanup import apply
-    from makepcb.easyeda_apply import _copper, write_edits
-    if form == "history":
-        source = history_project(tmp_path / "v4.eprj2", whole_stream(), head("b1"))
-    else:
-        source = tmp_path / "v3.epro2"
-        with zipfile.ZipFile(source, "w") as z:
-            z.writestr("v3.epru", whole_stream())
-    before = source.read_bytes()
-    named = source.with_name(source.name + "#PCB1")
-    b = read_board(named)
-    edits = edits_for(b) + [{"op": "move", "ref": "R2", "dx": 0.0, "dy": 1.0, "rotate": 90.0, "about": [1500 * MIL, 500 * MIL]}]
-    out = tmp_path / ("out" + source.suffix)
-    write_edits(named, edits, out)
-    assert source.read_bytes() == before
-    assert _copper(read_board(out.with_name(out.name + "#PCB1"))) == _copper(apply(b, edits))
-    untouched = lambda f: easyeda_pro.load(f).boards["b2"]  # noqa: E731
-    assert untouched(out) == untouched(source)
-    parts = {r[1]: r for r in easyeda_pro.load(out).boards["b1"] if r[0] in ("COMPONENT", "ATTR")}
-    # as the editor turns them: a mark on the top with its part, one under the board the other way
-    assert (parts["c1"][6], parts["c1a"][17], parts["c2"][6], parts["c2a"][17]) == (90, 90, 180, -90)
-    if form == "history":  # nothing saved before is rewritten: the editor's version list goes on from it
-        rows = lambda f: sqlite3.connect(f).execute("select uuid, dataStr from history_data order by id").fetchall()  # noqa: E731
-        assert rows(out)[:-1] == rows(source)
-        entry, parent = sqlite3.connect(out).execute("select uuid, parent from project_history_br_1 order by id desc").fetchone()
-        assert parent == "bb" * 16 and sqlite3.connect(out).execute("select history_uuid from branches where uuid = 'br-1'").fetchone() == (entry,)
-        again = tmp_path / "again.eprj2"  # and a copy can itself be edited
-        write_edits(out.with_name(out.name + "#PCB1"), [{"op": "remove", "net": "GND", "vias": [[8.0, 5.0]]}], again)
-        assert sum(p.via for p in read_board(again.with_name("again.eprj2#PCB1")).pads) == 1
-
-
 def test_a_part_stands_on_its_footprints_origin(epro, tmp_path):
     moved = [R0603[0], ["CANVAS", 40, -15, "mm"], *R0603[1:]]
     path = tmp_path / "origin.epro"
@@ -613,22 +485,6 @@ def test_a_part_stands_on_its_footprints_origin(epro, tmp_path):
             z.writestr(item, text(moved) if item.filename == "FOOTPRINT/fp-r.efoo" else old.read(item.filename))
     was, now = pad(read_board(epro), "R1", "1").at, pad(read_board(path), "R1", "1").at
     assert now == pytest.approx((was[0] - 40 * MIL, was[1] + 15 * MIL))
-
-
-def test_a_part_the_project_keeps_off_the_board_is_not_missing_there(project, tmp_path):
-    path = tmp_path / "off.epro"
-    extra = [["COMPONENT", "s9", "R.1", 700, 700, 0, 0, {}, 0], ["ATTR", "s9s", "s9", "Symbol", "sym-r"],
-             ["ATTR", "s9d", "s9", "Designator", "SW9"]]
-    off, on = (["ATTR", "s9c", "s9", "Convert to PCB", word] for word in ("no", "yes"))
-    twin = [[*r] for r in extra]  # a second part of the same designator that is meant for the board
-    for r in twin:
-        r[1] = r[1].replace("s9", "s8")
-        r[2] = r[2].replace("s9", "s8")
-    for marks, status in (([off], "PASS"), ([on], "FAIL"), ([off, *twin], "FAIL")):
-        with zipfile.ZipFile(project) as old, zipfile.ZipFile(path, "w") as z:
-            for item in old.infolist():
-                z.writestr(item, text(sheet() + extra + marks) if item.filename.endswith(".esch") else old.read(item.filename))
-        assert {g.id: g for g in run_gates(path)}["PCB-NETLIST"].status == status
 
 
 def test_the_keep_outs_of_a_stream_are_read(tmp_path):
@@ -641,22 +497,6 @@ def test_the_keep_outs_of_a_stream_are_read(tmp_path):
     assert [on for on, _ in read_board(path).keepouts] == [frozenset({0}), None]
 
 
-def test_a_refused_edit_leaves_the_source_and_the_file_at_out_alone(tmp_path):
-    import os
-
-    from makepcb.easyeda_apply import write_edits
-    source, out, alias = history_project(tmp_path / "s.eprj2", whole_stream()), tmp_path / "out.eprj2", tmp_path / "alias.eprj2"
-    named, before = tmp_path / "s.eprj2#PCB1", source.read_bytes()
-    out.write_bytes(b"an earlier copy")
-    os.link(source, alias)  # the source under another path, as a second mount or another letter case names it
-    with pytest.raises(ValueError, match="no track from"):
-        write_edits(named, [{"op": "remove", "net": "SIG", "layer": "Top", "points": [[1.0, 1.0], [2.0, 2.0]]}], out)
-    with pytest.raises(ValueError, match="never written"):
-        write_edits(named, edits_for(read_board(named)), alias)
-    assert out.read_bytes() == b"an earlier copy" and source.read_bytes() == alias.read_bytes() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["alias.eprj2", "out.eprj2", "s.eprj2"]
-
-
 def stream_file(path, text):
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("x.epru", text)
@@ -664,8 +504,7 @@ def stream_file(path, text):
 
 
 def test_a_log_is_read_whatever_order_and_names_it_has(project, tmp_path):
-    from makepcb import easyeda_pro
-    from makepcb.schematic_reader import read_schematic
+    from easyeda_conv import easyeda_pro
     log = whole_stream() + "\n".join([
         head("b2", '{"type":"DELETE_DOC","ticket":901,"id":"DELETE_DOC"}||'),
         '{"type":"EDIT_HEAD","ticket":902}||{"editVersion":"4"}|', '{"type":"LINE","ticket":903,"id":"e5"}||',  # after a deleted board

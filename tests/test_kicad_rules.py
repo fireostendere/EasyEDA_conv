@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from makepcb.kicad_rules import ALL, Tables, custom, pairs, titles
+from easyeda_conv.kicad_rules import ALL, Tables, custom, pairs, titles
 
 DRU = """(version 1)
 # (rule "off" (constraint clearance (min 9mm)))

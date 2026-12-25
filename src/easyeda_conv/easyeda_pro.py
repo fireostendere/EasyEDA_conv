@@ -798,7 +798,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
         ring = _path(row[8][0])[0] if row[8] else []
         if row[4] not in index or len(ring) < 3:
             continue
-        # the saved fill (POURED) is not read: makePCB pours this copper itself when a check needs it
+        # the saved fill (POURED) is not read: outlines are what a converter carries over
         pours.append(Pour(row[3] or None, index[row[4]], poured[row[1]] > 0, "4 spoke", _mm(ring),
                           None, int(row[7] or 0), line_width=float(row[5] or 0.0) * MIL or 0.1))
 

@@ -1,6 +1,6 @@
 """Turn an EasyEDA Pro project into a KiCad project: sheets, board, libraries and design rules.
 
-makePCB reads the project and writes KiCad's files itself; KiCad then gives the netlist of the sheets, fills the zones,
+This reads the project and writes KiCad's files itself; KiCad then gives the netlist of the sheets, fills the zones,
 saves the board and checks it. The folder appears only when KiCad's nets are those of the source's sheets and the board
 read back is the source's board.
 """
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from . import easyeda_editor, easyeda_pro, kicad_board, kicad_rules
-from .board_gates import Layout, unrouted
+from .connectivity import open_nets
 from .board_reader import Board, Pad
 from .diptrace_easyeda import _off, _pins
 from .easyeda_kicad_board import Written, flat
@@ -50,7 +50,7 @@ def moved(board: Board, dx: float, dy: float) -> Board:
 
 
 def expected(board: Board, made: Written) -> Board:
-    """The source's board under KiCad's names, with what makePCB's reader leaves out of it and this writes."""
+    """The source's board under KiCad's names, with what the reader leaves out of it and this writes."""
     named = lambda name: made.nets.get(name, name) if name else None  # noqa: E731
     net = lambda name: None if (named(name) or "").startswith("unconnected-(") else named(name)  # noqa: E731
     nameless = {cid for cid, ref in made.refs.items() if not ref} | {"board"}
@@ -255,7 +255,7 @@ def convert(project: Path, out: Path, *, kicad_cli: str | None = None) -> dict[s
             count = lambda level: dict(Counter(v["type"] for v in found["violations"] if v["severity"] == level))  # noqa: E731
             nets = {m for v in found["unconnected_items"] for i in v["items"] for m in re.findall(r"\[(.*?)\]", i["description"])}
             shorted = {net.replace("{slash}", "/") for pair in joined for net in pair}
-            broken = {made.nets.get(f.objects[0], f.objects[0]).replace("{slash}", "/") for f in unrouted(Layout(board)).findings} if nets else set()
+            broken = {made.nets.get(n, n).replace("{slash}", "/") for n in open_nets(board)} if nets else set()
             report["kicad_check"] = {**{word: count(level) for level, word in SEVERE.items()},
                                      "sheets_and_board": dict(Counter(v["type"] for v in found.get("schematic_parity", []))),
                                      "open_in_the_source_too": sorted(nets & broken), "OPEN_ONLY_HERE": sorted(nets - broken - shorted)}
@@ -279,7 +279,7 @@ def convert(project: Path, out: Path, *, kicad_cli: str | None = None) -> dict[s
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="makepcb-easyeda-kicad", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(prog="python -m easyeda_conv.easyeda_kicad", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", type=Path, help="the EasyEDA Pro project (.eprj2, .epro2, .eprj, .epro); project.eprj2#Board names one of several boards")
     parser.add_argument("--out", type=Path, required=True, help="the new folder to write; its name is the KiCad project's")
     parser.add_argument("--kicad-cli", help="path of kicad-cli, version 10 (default: on PATH, then the newest in Program Files)")

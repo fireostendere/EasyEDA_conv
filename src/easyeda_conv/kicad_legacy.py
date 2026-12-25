@@ -17,7 +17,7 @@ from typing import Any
 
 from .easyeda_editor import _windows
 from .kicad_board import _all, _one
-from .native_readback import _TOKEN, parse
+from .sexpr import TOKEN, parse
 
 SHAPES = {"Input": "input", "Output": "output", "BiDi": "bidirectional", "3State": "tri_state", "UnSpc": "passive",
           "I": "input", "O": "output", "B": "bidirectional", "T": "tri_state", "U": "passive"}
@@ -27,7 +27,7 @@ SIDES = {"L": 180, "R": 0, "T": 90, "B": 270}
 def _children(text: str) -> Iterator[tuple[str, int, int]]:
     """Name and place of each list directly inside the list `text` is."""
     depth = begin = 0
-    for token in _TOKEN.finditer(text):
+    for token in TOKEN.finditer(text):
         if token[0] == "(":
             depth += 1
             if depth == 2:
@@ -275,7 +275,7 @@ def _sheet_text(sheet: _Sheet, symbols: dict[str, str], top: str, names: dict[Pa
                 out.append(f"({word} {_q(overbars(text))}{shape} {place} {effects} {new()})")
     own = top if sheet.uses[0] == "" else uuid.uuid5(uuid.UUID(top), sheet.file.name)
     comments = "".join(f"(comment {i} {_q(title[f'Comment{i}'])})" for i in range(1, 5))
-    return (f'(kicad_sch (version 20231120) (generator "makepcb") (uuid "{own}") (paper {paper})\n(title_block (title {_q(title["Title"])}) '
+    return (f'(kicad_sch (version 20231120) (generator "easyconv") (uuid "{own}") (paper {paper})\n(title_block (title {_q(title["Title"])}) '
             f'(date {_q(title["Date"])}) (rev {_q(title["Rev"])}) (company {_q(title["Comp"])}) {comments})\n(lib_symbols\n'
             + "\n".join(used.values()) + ")\n" + "\n".join(out)
             + ('\n(sheet_instances (path "/" (page "1")))' if sheet.uses[0] == "" else "") + ")\n")

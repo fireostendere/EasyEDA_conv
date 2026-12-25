@@ -1,7 +1,7 @@
 """Convert a KiCad project (board and schematic; the schematic saved by KiCad 6 or newer) into one EasyEDA Pro project.
 
-  makepcb-kicad-easyeda board.kicad_pcb --out project.epro2 --editor "C:\\...\\easyeda-pro.exe"
-  makepcb-kicad-easyeda board.kicad_pcb --out project.eprj2 --editor "C:\\...\\easyeda-pro.exe"
+  python -m easyeda_conv.kicad_easyeda board.kicad_pcb --out project.epro2 --editor "C:\\...\\easyeda-pro.exe"
+  python -m easyeda_conv.kicad_easyeda board.kicad_pcb --out project.eprj2 --editor "C:\\...\\easyeda-pro.exe"
 
 EasyEDA's own KiCad importer does the drawing; it runs from the editor's files under Node.js. Taken as it is it joins
 every net that has a PWR_FLAG, makes a schematic of its own of every sub-sheet and loses keep-outs inside footprints.
@@ -35,14 +35,14 @@ from pathlib import Path
 from typing import Any
 
 from . import easyeda_editor, easyeda_pro, kicad_legacy, kicad_rules
-from .board_gates import Layout, unrouted
+from .connectivity import open_nets
 from .board_reader import Board, Pad, Pour, Segment
 from .diptrace_easyeda import GRID, MIL, VERSION, Unsupported, _edges, _json, _m, _objects, _off, _pins, _pins_off, _ring, fit_rule
 from .easyeda_pro import MULTI, OUTLINE
 from .geom import Point, Shape, box_of, distance, point_segment_distance, polygon_area, segment_distance, stroke, transform
 from .kicad_board import _all, _one, _through, read_board
 from .kicad_legacy import _children
-from .native_readback import parse
+from .sexpr import parse
 from .schematic_reader import Pin
 from .xml_load import parse_xml, read_bytes
 
@@ -50,8 +50,8 @@ REACH, STEP = 4.0, 0.025  # mm: how far a short track goes for a pad the pour le
 DUST = 0.005  # mm: the importer drops tracks shorter than about this
 ESCAPED = {"{slash}": "/", "{backslash}": "\\", "{colon}": ":", "{lt}": "<", "{gt}": ">", "{bar}": "|", "{space}": " "}
 KICAD_7 = 20221018  # a board of KiCad 7 or newer says this version or a later one
-KEY = "makepcb-port-"  # what a port is called on its way through the importer
-TWIN = "makepcb-twin-"  # and the second pin of one number
+KEY = "easyconv-port-"  # what a port is called on its way through the importer
+TWIN = "easyconv-twin-"  # and the second pin of one number
 QUOTED = r'"((?:[^"\\]|\\.)*)"'
 
 
@@ -294,7 +294,7 @@ class Copies:
         self.listed = {str(p[1]): p for p in _one(parse(source.root.read_text(encoding="utf-8")), "symbol_instances")}  # of KiCad 6
         self.files[source.board.name] = self.board_text()
         for i, page in enumerate(source.pages):
-            stem = source.board.stem if not i else f"makepcb page {i}"
+            stem = source.board.stem if not i else f"easyconv page {i}"
             self.titles[stem] = i + 1, page.name.strip("/") or source.root.stem, page
             self.files[stem + ".kicad_sch"] = self.page_text(page)
         for name, text in self.files.items():  # EasyEDA takes a bare number for mil; the libraries that write it mean mm
@@ -528,7 +528,7 @@ class Copies:
         ref, unit = str(_one(here, "reference")[0]), int((_one(here, "unit") or [1])[0])
         said = json.dumps(ref, ensure_ascii=False)
         a, b = next(((a, b) for what, a, b in _children(piece) if what == "instances"), (len(piece) - 1, len(piece) - 1))
-        piece = f'{piece[:a]}(instances (project "makepcb" (path "/{own}" (reference {said}) (unit {unit})))){piece[b:]}'
+        piece = f'{piece[:a]}(instances (project "easyconv" (path "/{own}" (reference {said}) (unit {unit})))){piece[b:]}'
         piece = re.sub(rf'(\(property "Reference" ){QUOTED}', lambda m: m[1] + said, piece, count=1)
         return re.sub(r"\(unit \d+\)", f"(unit {unit})", piece, count=1)
 
@@ -676,7 +676,7 @@ def channel(page: int, nth: int) -> str:
 
 
 def _net_mark(wire: str, name: str, at: Point, order: int, shown: bool) -> Record:
-    return [{"type": "ATTR", "ticket": 1, "id": f"makepcb{order}n"}, {
+    return [{"type": "ATTR", "ticket": 1, "id": f"easyconv{order}n"}, {
         "partId": "", "groupId": "", "locked": False, "zIndex": order, "parentId": wire, "key": "NET", "value": name,
         "keyVisible": False, "valueVisible": shown, "x": at[0], "y": at[1], "rotation": 0, "color": None, "fillColor": None,
         "fontFamily": None, "fontSize": 5, "strikeout": False, "underline": False, "italic": False, "fontWeight": False,
@@ -851,7 +851,7 @@ class Mended:
                 break
         else:
             raise Unsupported(f"no room beside {pin.part.refdes}.{pin.number} for a wire that names its net {name}")
-        ident = f"makepcb{len(records)}"
+        ident = f"easyconv{len(records)}"
         base = {"partId": "", "groupId": "", "locked": False, "zIndex": len(records)}
         records.append([{"type": "WIRE", "ticket": 1, "id": ident}, base])
         records.append([{"type": "LINE", "ticket": 1, "id": ident + "l"}, {
@@ -935,7 +935,7 @@ class Mended:
     def lay_joined(self) -> None:
         """The copper that joins pads of one part. EasyEDA's name for copper of several nets is bridging copper."""
         for layer, ring, nets in self.source.joined:
-            self.fill(self.ids[layer], _ring(ring), nets, "makepcbjoin")
+            self.fill(self.ids[layer], _ring(ring), nets, "easyconvjoin")
 
     @property
     def ids(self) -> dict[int, int]:
@@ -943,7 +943,7 @@ class Mended:
         layers = self.source.sent.layers
         return {layer: 2 if layer == layers[-1] else 14 + layer if layer else 1 for layer in layers}
 
-    def lay(self, kind: str, mark: str = "makepcbown", **fields: Any) -> None:
+    def lay(self, kind: str, mark: str = "easyconvown", **fields: Any) -> None:
         (_, records), = self.of("PCB")
         self.drawn += 1  # not the count of records, which falls when some are dropped: of two with one id the editor keeps one
         records.append([{"type": kind, "ticket": 1, "id": f"{mark}{self.drawn}"}, {
@@ -953,7 +953,7 @@ class Mended:
         self.lay("LINE", netName=s.net, layerId=self.ids[s.layer], startX=_m(s.a[0]), startY=_m(s.a[1]), endX=_m(s.b[0]),
                  endY=_m(s.b[1]), width=_m(s.width))
 
-    def fill(self, layer: int, path: list[Any], nets: list[str], mark: str = "makepcbown") -> None:
+    def fill(self, layer: int, path: list[Any], nets: list[str], mark: str = "easyconvown") -> None:
         self.lay("FILL", mark, netName=nets[0] if len(nets) == 1 else "", layerId=layer, width=0.2, fillStyle="SOLID", path=[path],
                  isBridgingCopper=len(nets) > 1, networkList=nets if len(nets) > 1 else [], refs=None)
 
@@ -974,7 +974,7 @@ class Mended:
 
         def drop(*kinds: str, on: set[int] | None = None) -> None:
             records[:] = [r for r in records if not (r[0]["type"] in kinds and (on is None or r[1].get("layerId") in on)
-                                                     and not str(r[0]["id"]).startswith("makepcbjoin"))]
+                                                     and not str(r[0]["id"]).startswith("easyconvjoin"))]
 
         if "copper in footprints" in off:  # stands on the board from now on
             for _, footprint in self.of("FOOTPRINT"):
@@ -1183,7 +1183,7 @@ def board_off(here: Board, there: Board) -> dict[str, list[str]]:
 
 
 def compare(source: Source, project: Path) -> tuple[list[str], dict[str, int]]:
-    """Differences between KiCad's files and `project` as makePCB reads each, and how much was compared."""
+    """Differences between KiCad's files and `project` as this package reads each, and how much was compared."""
     off = [line for lines in board_off(source.sent, easyeda_pro.read_board(project)).values() for line in lines]
     # what is numbered with a # is no part to KiCad
     found = {pin: net for pin, net in _pins(easyeda_pro.read_schematic(project)).items() if not pin[0].startswith("#")}
@@ -1318,7 +1318,7 @@ def convert(board: Path, out: Path, editor: str, *, title: str | None = None, ki
                 made, report["editor"] = easyeda_editor.finish(editor, draft, title, {}, wanted)
             report["editor"]["open_pads"] = [f"{ref}.{number}" for ref, number, _ in report["editor"]["open_pads"]]
             off, _ = compare(source, made)
-            broken = {f.objects[0] for f in unrouted(Layout(source.sent)).findings}
+            broken = open_nets(source.sent)
             there = report["editor"].pop("open_nets")
             report["editor"]["open_in_the_source_too"] = [n for n in there if n in broken]
             report["editor"]["OPEN_ONLY_HERE"] = [n for n in there if n not in broken]
@@ -1348,7 +1348,7 @@ def _kicad() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="makepcb-kicad-easyeda", description=__doc__,
+    parser = argparse.ArgumentParser(prog="python -m easyeda_conv.kicad_easyeda", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("board", type=Path, help="the KiCad board (.kicad_pcb); its .kicad_sch and .kicad_pro lie beside it")
     parser.add_argument("--out", type=Path, required=True, help="the project to write: .epro2, or .eprj2 with its copper poured")

@@ -4,9 +4,9 @@ from collections import Counter
 
 import pytest
 
-from makepcb import kicad_legacy
-from makepcb.kicad_legacy import _key, _placed, overbars, upgraded
-from makepcb.native_readback import parse
+from easyeda_conv import kicad_legacy
+from easyeda_conv.kicad_legacy import _key, _placed, overbars, upgraded
+from easyeda_conv.sexpr import parse
 
 TOP = """EESchema Schematic File Version 4
 EELAYER 30 0

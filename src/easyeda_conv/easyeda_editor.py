@@ -30,10 +30,10 @@ def _workplace() -> Path:
     """A new directory in the Windows user's temporary files. The editor's process keeps projects it has closed open
     until it quits itself, so what cannot be deleted at the end must not lie beside the user's files."""
     if os.name == "nt":
-        return Path(tempfile.mkdtemp(prefix="makepcb-"))
+        return Path(tempfile.mkdtemp(prefix="easyconv-"))
     said = subprocess.run(["cmd.exe", "/c", "echo %TEMP%"], capture_output=True, text=True, cwd="/mnt/c", check=True).stdout
     where = subprocess.run(["wslpath", "-u", said.strip()], capture_output=True, text=True, check=True).stdout.strip()
-    return Path(tempfile.mkdtemp(prefix="makepcb-", dir=where))
+    return Path(tempfile.mkdtemp(prefix="easyconv-", dir=where))
 
 
 class Session:
@@ -146,11 +146,11 @@ def finish(editor: str, archive: Path, title: str, classes: dict[str, list[str]]
         with Session(editor, work) as s:
             time.sleep(2)
             data = base64.b64encode(archive.read_bytes()).decode()
-            s.js("globalThis.makepcb = ''; return 1")
+            s.js("globalThis.easyconv = ''; return 1")
             for i in range(0, len(data), PIECE):
-                s.js(f"globalThis.makepcb += '{data[i:i + PIECE]}'; return 1")
+                s.js(f"globalThis.easyconv += '{data[i:i + PIECE]}'; return 1")
             place = {"operation": "Offline Client Local Path", "folderPath": _windows(work), "fileFormat": "eprj2"}
-            s.js("const raw = atob(globalThis.makepcb), u = new Uint8Array(raw.length);"
+            s.js("const raw = atob(globalThis.easyconv), u = new Uint8Array(raw.length);"
                  "for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);"
                  f"return await eda.sys_FileManager.importProjectByProjectFile(new File([u], {json.dumps(title + '.epro2')}),"
                  f" 'EasyEDA Pro', undefined, {json.dumps(place)}) ?? null", 100)

@@ -1,5 +1,5 @@
 """The EasyEDA Pro -> KiCad converter on the small projects of the reader's tests. KiCad itself is asked where it is
-installed; elsewhere its part is left out and the files are read back by makePCB alone."""
+installed; elsewhere its part is left out and the files are read back by this package alone."""
 
 import json
 import math
@@ -11,12 +11,12 @@ from pathlib import Path
 import pytest
 from test_easyeda_pro import R0603, board, epro, project, text  # noqa: F401
 
-from makepcb import easyeda_kicad, easyeda_pro
-from makepcb.easyeda_kicad import convert, main
-from makepcb.easyeda_kicad_board import Written, middle, smooth
-from makepcb.easyeda_kicad_sheets import Names, Sheets, escaped, whole
-from makepcb.kicad_board import read_board
-from makepcb.kicad_easyeda import _kicad
+from easyeda_conv import easyeda_kicad, easyeda_pro
+from easyeda_conv.easyeda_kicad import convert, main
+from easyeda_conv.easyeda_kicad_board import Written, middle, smooth
+from easyeda_conv.easyeda_kicad_sheets import Names, Sheets, escaped, whole
+from easyeda_conv.kicad_board import read_board
+from easyeda_conv.kicad_easyeda import _kicad
 
 MINI = Path(__file__).parent / "fixtures" / "kicad_easyeda"
 MIL = 0.0254

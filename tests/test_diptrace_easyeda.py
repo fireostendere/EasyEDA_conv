@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from makepcb import diptrace_easyeda, easyeda_pro
-from makepcb.diptrace_easyeda import _runs, _sweep, convert, main
-from makepcb.easyeda_editor import _errors, _netlist
+from easyeda_conv import diptrace_easyeda, easyeda_pro
+from easyeda_conv.diptrace_easyeda import _runs, _sweep, convert, main
+from easyeda_conv.easyeda_editor import _errors, _netlist
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BOARD, SHEETS = FIXTURES / "attiny85-arduino-clone-pcb.dipxml", FIXTURES / "attiny85-arduino-clone.dchxml"

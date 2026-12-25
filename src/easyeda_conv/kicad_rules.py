@@ -18,7 +18,7 @@ from typing import Any
 
 from .diptrace_easyeda import _json, _m
 from .kicad_board import _all, _one
-from .native_readback import parse
+from .sexpr import parse
 
 COPPER = tuple(range(7))  # rows of EasyEDA's clearance table: 0 track, 1-4 pads, 5 via, 6 fill, 7 pour
 KINDS = {"Track": (0,), "Pad": (1, 2, 3, 4), "Via": (5,), "Zone": (7,)}

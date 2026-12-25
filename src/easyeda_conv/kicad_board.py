@@ -1,4 +1,4 @@
-"""Read a .kicad_pcb as makePCB's Board, without KiCad. Y points up here and down in KiCad's file."""
+"""Read a .kicad_pcb as a Board, without KiCad. Y points up here and down in KiCad's file."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any
 from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
 from .easyeda_pro import _arc, _rings
 from .geom import Point, Shape, keyholed, merged, opened, polygon_area, signed_area, stroke, transform
-from .native_readback import parse
+from .sexpr import parse
 
 MIL = 0.0254
 CIRCLE = 48  # chords of a drawn circle

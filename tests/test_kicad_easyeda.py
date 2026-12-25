@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from makepcb import easyeda_pro, kicad_easyeda
-from makepcb.board_reader import Pad
-from makepcb.easyeda_editor import _bare_pours, _open_pads
-from makepcb.geom import CUT, Shape, box_of, keyholed, merged, opened, polygon_area, signed_area
-from makepcb.kicad_board import read_board
-from makepcb.kicad_easyeda import (KEY, TWIN, Copies, Mended, _pack, _records, _text, as_on_sheets, bridges, contents, convert, main,
+from easyeda_conv import easyeda_pro, kicad_easyeda
+from easyeda_conv.board_reader import Pad
+from easyeda_conv.easyeda_editor import _bare_pours, _open_pads
+from easyeda_conv.geom import CUT, Shape, box_of, keyholed, merged, opened, polygon_area, signed_area
+from easyeda_conv.kicad_board import read_board
+from easyeda_conv.kicad_easyeda import (KEY, TWIN, Copies, Mended, _pack, _records, _text, as_on_sheets, bridges, contents, convert, main,
                                    read_source, touching)
-from makepcb.native_readback import parse
-from makepcb.xml_load import parse_xml
+from easyeda_conv.sexpr import parse
+from easyeda_conv.xml_load import parse_xml
 
 MINI = Path(__file__).parent / "fixtures" / "kicad_easyeda"
 BOARD = MINI / "mini.kicad_pcb"
@@ -61,7 +61,7 @@ def test_importer_is_given_flat_pages(tools):
     before = {p.name: p.read_bytes() for p in MINI.iterdir()}
     source = read_source(BOARD, "", MINI)
     files = Copies(source).files
-    assert list(files) == ["mini.kicad_pcb", "mini.kicad_sch", "makepcb page 1.kicad_sch", "makepcb page 2.kicad_sch"]
+    assert list(files) == ["mini.kicad_pcb", "mini.kicad_sch", "easyconv page 1.kicad_sch", "easyconv page 2.kicad_sch"]
     used = [re.findall(r'\(reference "(\w+)"\)', files[n]) for n in list(files)[1:]]
     assert used == [["R1", "U1"], ["R2"], ["R3"]]  # flags are named by '#' and are not words
     trees = [parse(files[n]) for n in list(files)[1:]]
@@ -334,7 +334,7 @@ def test_what_the_importer_moved_is_drawn_anew(tools, tmp_path):
     anew = {line.split(":")[0].split(" drawn")[0].split(" x ")[-1] for line in report["changed"] if "drawn anew" in line}
     assert anew >= {"tracks", "keep-outs", "pours", "cut-outs", "pads"}
     drawn = [ident for _, records in easyeda_pro.load(tmp_path / "mini.epro2").records.values() for _, ident in records
-             if ident.startswith("makepcb")]
+             if ident.startswith("easyconv")]
     assert drawn and len(drawn) == len({*drawn})  # the editor keeps one of two records with one id
 
 

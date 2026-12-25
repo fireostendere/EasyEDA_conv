@@ -542,7 +542,7 @@ class Sheets:
         library = "\n ".join(self.library[n].replace(f"(symbol {quoted(n)}", f"(symbol {quoted(f'{self.title}:{n}')}", 1) for n in used)
         single = len(self.pages) == 1
         return "\n".join([
-            f'(kicad_sch (version 20231120) (generator "makepcb") (generator_version "1.0") (uuid {quoted(page.uuid)}) (paper {size})',
+            f'(kicad_sch (version 20231120) (generator "easyconv") (generator_version "1.0") (uuid {quoted(page.uuid)}) (paper {size})',
             f"(title_block {' '.join(block)})", f"(lib_symbols {library})", *out,
             *(['(sheet_instances (path "/" (page "1")))'] if single else []), ")\n"])
 
@@ -698,9 +698,9 @@ class Sheets:
                              f"{effects(1.27, 0, 0)}) (instances (project {quoted(self.title)} (path {quoted('/' + self.root)} (page \"{i + 2}\")))))")
             paper = "A4" if len(self.pages) <= 16 else "A3" if len(self.pages) <= 24 else "A0"
             found[f"{self.title}.kicad_sch"] = "\n".join([
-                f'(kicad_sch (version 20231120) (generator "makepcb") (generator_version "1.0") (uuid {quoted(self.root)}) (paper "{paper}")',
+                f'(kicad_sch (version 20231120) (generator "easyconv") (generator_version "1.0") (uuid {quoted(self.root)}) (paper "{paper}")',
                 f"(title_block (title {quoted(self.title)}))", "(lib_symbols)", *boxes, '(sheet_instances (path "/" (page "1")))', ")\n"])
-        found[f"{self.title}.kicad_sym"] = '(kicad_symbol_lib (version 20231120) (generator "makepcb") (generator_version "1.0")\n ' + \
+        found[f"{self.title}.kicad_sym"] = '(kicad_symbol_lib (version 20231120) (generator "easyconv") (generator_version "1.0")\n ' + \
             "\n ".join(self.library[n] for n in sorted(self.library)) + ")\n"
         return found
 

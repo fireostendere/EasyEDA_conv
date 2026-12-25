@@ -1,7 +1,7 @@
 """Convert a DipTrace board and its schematic (XML exports, in mm) into one EasyEDA Pro project.
 
-  makepcb-diptrace-easyeda board.dipxml schematic.dchxml --out project.epro2
-  makepcb-diptrace-easyeda board.dipxml schematic.dchxml --out project.eprj2 --editor "C:\\...\\easyeda-pro.exe"
+  python -m easyeda_conv.diptrace_easyeda board.dipxml schematic.dchxml --out project.epro2
+  python -m easyeda_conv.diptrace_easyeda board.dipxml schematic.dchxml --out project.eprj2 --editor "C:\\...\\easyeda-pro.exe"
 
 The project is read back and compared with the sources before it is kept: pins, pads, tracks, vias, copper shapes,
 pours, keep-outs and the outline. What the converter cannot carry over without changing the circuit or the copper
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from . import easyeda_editor, easyeda_pro
-from .board_gates import Layout, unrouted
+from .connectivity import open_nets
 from .board_reader import DEFAULT_LINE_MM, Board, Pour, _f, _paste, _pad_shape, _points, read_board
 from .easyeda_pro import MULTI, OUTLINE
 from .geom import Point, Shape, box_of, point_segment_distance, polygon_area, transform
@@ -190,7 +190,7 @@ class _Writer:
         # mil: the board's own, or what the editor's blank project has
         self.swell = _m(float(self.settings.findtext("SolderMaskSwell") or 2 * MIL))
         self.shrink = _m(float(self.settings.findtext("PasteMaskShrink") or 0))
-        with files("makepcb").joinpath("easyeda_blank.jsonl").open(encoding="utf-8") as stream:
+        with files("easyeda_conv").joinpath("easyeda_blank.jsonl").open(encoding="utf-8") as stream:
             self.blank = [json.loads(line) for line in stream]
         self.nets = {n.get("Id") or "": n.findtext("Name") or "" for n in found.findall("Nets/Net")}
         self.parts = [c for c in found.findall("Components/Component") if c.get("Type") != "Via"]
@@ -1240,7 +1240,7 @@ def _pins_off(wanted: dict[Any, Any], found: dict[Any, Any], what: str) -> list[
 
 
 def compare(writer: _Writer, project: Path) -> tuple[list[str], dict[str, int]]:
-    """Differences between the sources and `project` as makePCB reads each, and how much was compared."""
+    """Differences between the sources and `project` as this package reads each, and how much was compared."""
     there = easyeda_pro.read_board(project)
     source = _objects(replace(writer.b, pours=[pour for _, pour in writer.pours]))
     found = _objects(there)
@@ -1284,7 +1284,7 @@ def convert(board: Path, schematic: Path, out: Path, *, title: str | None = None
         if not off and editor:
             made, report["editor"] = easyeda_editor.finish(editor, draft, title, writer.members(), _editor_wanted(writer))
             off, _ = compare(writer, made)
-            broken = {f.objects[0] for f in unrouted(Layout(writer.b)).findings}
+            broken = open_nets(writer.b)
             there = report["editor"].pop("open_nets")
             report["editor"]["open_in_the_source_too"] = [n for n in there if n in broken]
             report["editor"]["OPEN_ONLY_HERE"] = [n for n in there if n not in broken]
@@ -1308,7 +1308,7 @@ def _editor_wanted(writer: _Writer) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="makepcb-diptrace-easyeda", description=__doc__,
+    parser = argparse.ArgumentParser(prog="python -m easyeda_conv.diptrace_easyeda", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("board", type=Path, help="DipTrace board XML export (.dipxml), in mm")
     parser.add_argument("schematic", type=Path, help="its schematic's XML export (.dchxml), in mm")
