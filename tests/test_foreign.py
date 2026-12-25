@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from easyeda_conv import altium, foreign
+from easyeda_conv import altium, foreign, kicad_program
 from easyeda_conv.kicad_11 import Unsupported, as_ten
 from easyeda_conv.kicad_board import read_board
 
@@ -56,6 +56,38 @@ def test_names_reach_as_far_as_in_altium():
     assert "hierarchical_label" in foreign.reaching(SHEET, ports=False, labels=False)
 
 
+PARTS = '''(kicad_sch (version 20261130)
+ (lib_symbols (symbol "l:GND" (power global)) (symbol "l:R" (symbol "R_1_1" (pin passive line (at 0 5.08 270) (length 1.27) (number "1")))))
+ (wire (pts (xy 72.5839 39.9918) (xy 80 39.9918)))
+ (sheet (property "Reference Suffix" "_CH1"))
+ (symbol (lib_id "l:GND") (at 0 0 0) (property "Reference" "NetPort1") (instances (project "p" (path "/a" (reference "NetPort1")))))
+ (symbol (lib_id "l:R") (at 72.5841 45.0718 0) (property "Reference" "R") (instances (project "" (path "/b" (reference "R1"))))))
+'''
+
+
+def test_what_the_importers_leave_to_be_put_right():
+    assert '"R1") (instances' in foreign.called(PARTS)  # the designator KiCad has under a sheet that is not there
+    assert "(xy 72.5841 39.9918) (xy 80 39.9918)" in foreign.met(PARTS)  # a wire that rounding parted from its pin
+    netlist = foreign.for_netlist(PARTS)
+    assert netlist.count('"#NetPort1"') == 2 and '"Reference Suffix" "")' in netlist and '"Reference" "R"' in netlist
+
+
+def test_a_sheet_of_altium_saved_as_text(tmp_path):
+    (tmp_path / "a.SchDoc").write_bytes(b"|HEADER=Protel for Windows|WEIGHT=2\r\n|RECORD=31|FONTIDCOUNT=1\r\n|RECORD=1|UniqueID=AB|%UTF8%Text=\xce\xa9\r\n")
+    assert altium.records(tmp_path / "a.SchDoc")[2] == {"RECORD": "1", "UNIQUEID": "AB", "TEXT": "\u03a9"}
+    (tmp_path / "b.SchDoc").write_text("no sheet")
+    with pytest.raises(ValueError, match="no sheet of Altium"):
+        altium.records(tmp_path / "b.SchDoc")
+
+
+def test_kicad_that_breaks_down_is_run_again(tmp_path):
+    program = tmp_path / "kicad-cli"
+    program.write_text(f"#!/bin/sh\necho x >> {tmp_path}/runs\n[ $(wc -l < {tmp_path}/runs) -lt 2 ] && exit 5\necho 11.0.0\n")
+    program.chmod(0o755)
+    assert kicad_program.release(str(program)) == 11 and len((tmp_path / "runs").read_text().split()) == 2
+    assert kicad_program.release(str(tmp_path / "none")) == 0
+
+
 def test_the_files_of_an_altium_project(tmp_path, monkeypatch):
     rows = {"top.SchDoc": [{}, {"RECORD": "33", "TEXT": "LOW.schdoc"}, {"RECORD": "18"}],
             "low.SchDoc": [{}, {"RECORD": "1", "UNIQUEID": "HDORYLVI"}, {"RECORD": "34", "OWNERINDEX": "0", "TEXT": "J1"}]}
@@ -66,10 +98,10 @@ def test_the_files_of_an_altium_project(tmp_path, monkeypatch):
     project.write_text("[Design]\nHierarchyMode=0\n[Document1]\nDocumentPath=top.SchDoc\n[Document2]\nDocumentPath=B.PcbDoc\n"
                        "[Document3]\nDocumentPath=..\\gone\\lost.SchDoc\n")
     found = foreign.gather([project])
-    assert found.board == tmp_path / "b.PcbDoc" and [p.name for p in found.sheets] == ["top.SchDoc"]  # the one below comes with it
+    assert [p.name for p in found.paths] == ["b.PcbDoc", "top.SchDoc"]  # the sheet below comes with the one on top
     assert found.altium.missing == ["lost.SchDoc"] and found.altium.reach() == (True, False)
     assert found.altium.designators()[str(altium.uuid.uuid5(altium.IDS, "\\HDORYLVI"))] == "J1"
-    assert foreign.gather([tmp_path / "b.PcbDoc"]).sheets == found.sheets  # the board alone leads to its project
+    assert foreign.gather([tmp_path / "b.PcbDoc"]).paths == found.paths  # the board alone leads to its project
     rows["top.SchDoc"].append({"RECORD": "16"})
     assert altium.Project.read(project).reach() == (False, False)
     project.write_text("[Document1]\nDocumentPath=gone.SchDoc\n")

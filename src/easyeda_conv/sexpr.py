@@ -9,6 +9,11 @@ TOKEN = re.compile(r'\(|\)|"(?:[^"\\]|\\.)*"|[^\s()"]+')
 _NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
+def unquoted(text: str) -> str:
+    """What stands between the quotes of a file, as it is meant."""
+    return re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], text)
+
+
 def parse(text: str) -> list:
     """One s-expression as nested lists; quoted text stays str, bare numbers become float."""
     stack: list[list] = [[]]
@@ -21,7 +26,7 @@ def parse(text: str) -> list:
             node = stack.pop()
             stack[-1].append(node)
         elif token[0] == '"':
-            stack[-1].append(re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], token[1:-1]))
+            stack[-1].append(unquoted(token[1:-1]))
         else:
             stack[-1].append(float(token) if _NUMBER.fullmatch(token) else token)
     if len(stack) != 1 or len(stack[0]) != 1 or not isinstance(stack[0][0], list):

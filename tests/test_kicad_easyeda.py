@@ -338,6 +338,18 @@ def test_what_the_importer_moved_is_drawn_anew(tools, tmp_path):
     assert drawn and len(drawn) == len({*drawn})  # the editor keeps one of two records with one id
 
 
+def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path):
+    """A one-sided board, as Sprint-Layout makes them: the importer lays the copper of its pads on the top."""
+    drilled = '(pad "2" thru_hole circle (at 3 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")'
+    board = changed_board(tmp_path, (drilled, drilled.replace("thru_hole", "np_thru_hole").replace("*.", "B.")))
+    source = read_source(board, "", tmp_path)
+    assert next(p for p in source.sent.pads if (p.owner, p.number) == ("U1", "2")).layers == {1}
+    assert drilled.replace("thru_hole", "np_thru_hole") in Copies(source).files["mini.kicad_pcb"]
+    convert(board, tmp_path / "mini.epro2", "", kicad_cli="kicad-cli")
+    back = next(p for p in easyeda_pro.read_board(tmp_path / "mini.epro2").pads if (p.owner, p.number) == ("U1", "2"))
+    assert back.layers == {1} and back.hole == pytest.approx(0.8)
+
+
 def test_parts_of_one_name_stay_apart(tools, tmp_path):
     """The importer takes footprints of one name, and parts of one designator, for the first of them."""
     text = BOARD.read_text()

@@ -653,7 +653,13 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
             box = shape.box
             if len(row) > 15 and not row[15] and max(box[2] - box[0], box[3] - box[1]) <= max(hole[1], hole[2]) * MIL + 1e-3:
                 return  # not plated and no land around it: a hole without copper
-        pads.append(Pad(owner, number, net, copper(layer), shape, at_mm, size, angle=turn + (-own if under else own)))
+        on = copper(layer)
+        if on is None and size:  # a land no larger than its hole leaves no copper on the layers it is for
+            for first, last, land in ((s["startLayer"], s["endLayer"], s["pad"]) for s in row[11] if isinstance(s, dict)):
+                if max(land.get("width") or math.inf, land.get("height") or math.inf) <= max(hole[1], hole[2]) + 1e-3:
+                    on = (frozenset(layers) if on is None else on) - {
+                        i for ident, i in index.items() if first <= (FLIP.get(ident, ident) if under else ident) <= last}
+        pads.append(Pad(owner, number, net, on, shape, at_mm, size, angle=turn + (-own if under else own)))
 
     def device_of(mine: dict[str, Any]) -> dict[str, str]:
         return project.devices.get(str(mine.get("Device") or ""), {})

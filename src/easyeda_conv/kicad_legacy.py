@@ -8,13 +8,13 @@ from __future__ import annotations
 import json
 import math
 import re
-import subprocess
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from . import kicad_program
 from .easyeda_editor import _windows
 from .sexpr import _all, _children, _one, parse
 
@@ -71,8 +71,7 @@ def _symbols(cache: Path, kicad_cli: str, work: Path) -> dict[str, str]:
     old, new = work / "cache.lib", work / "cache.kicad_sym"
     old.write_bytes(cache.read_bytes())
     show = _windows if kicad_cli.lower().endswith(".exe") else str
-    done = subprocess.run([kicad_cli, "sym", "upgrade", "-o", show(new), show(old)], capture_output=True, stdin=subprocess.DEVNULL,
-                          timeout=300)
+    done = kicad_program.run(kicad_cli, "sym", "upgrade", "-o", show(new), show(old))
     if not new.is_file():
         raise ValueError(f"KiCad did not read {cache.name}: " + (done.stderr or done.stdout).decode(errors="replace")[-600:])
     text = new.read_text(encoding="utf-8")

@@ -22,7 +22,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import easyeda_editor, easyeda_pro, kicad_board, kicad_rules
+from . import easyeda_editor, easyeda_pro, kicad_board, kicad_program, kicad_rules
 from .connectivity import open_nets
 from .board_reader import Board, Pad
 from .diptrace_easyeda import _off, _pins
@@ -30,7 +30,7 @@ from .easyeda_kicad_board import Written, flat
 from .easyeda_kicad_sheets import Names, Sheets, escaped, file_name
 from .easyeda_pro import MIL
 from .geom import Point, Shape, point_in_polygon, polygon_area
-from .kicad_easyeda import _facts, _kicad, _local, board_off, netlist
+from .kicad_easyeda import _facts, board_off, netlist
 from .schematic_reader import Schematic
 
 CHORD = 0.005  # of a round edge's size: how much a box around its chords may be short of it
@@ -170,8 +170,8 @@ def checked(folder: Path, title: str, sheets: bool, kicad_cli: str) -> dict[str,
     board = folder / f"{title}.kicad_pcb"
     with tempfile.TemporaryDirectory() as work:
         target = Path(work) / "drc.json"
-        done = subprocess.run([kicad_cli, "pcb", "drc", "--refill-zones", "--save-board", *(["--schematic-parity"] if sheets else []), "--format", "json",
-                               "--severity-all", "-o", show(target), show(board)], capture_output=True, stdin=subprocess.DEVNULL, timeout=900)
+        done = kicad_program.run(kicad_cli, "pcb", "drc", "--refill-zones", "--save-board", *(["--schematic-parity"] if sheets else []), "--format", "json",
+                               "--severity-all", "-o", show(target), show(board), timeout=900)
         if done.returncode or not target.is_file():
             raise ValueError("KiCad did not take the board: " + (done.stderr or done.stdout).decode(errors="replace").strip()[-600:])
         return json.loads(target.read_text(encoding="utf-8"))
@@ -182,7 +182,7 @@ def convert(project: Path, out: Path, *, kicad_cli: str | None = None) -> dict[s
     KiCad's project is not the source's."""
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise ValueError(f"{out} exists and is not empty: name a new folder")
-    title, cli = file_name(out.name), _local(kicad_cli) if kicad_cli else _kicad()
+    title, cli = file_name(out.name), kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find()
     path, name = easyeda_pro._named(project, None)
     source = easyeda_pro.load(path)
     if not source.boards and not source.sheets:

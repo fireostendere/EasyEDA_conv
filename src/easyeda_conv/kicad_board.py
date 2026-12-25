@@ -254,9 +254,11 @@ def read_board(path: Path) -> Board:
                     odd["pads without copper (paste or mask only)"] += 1
                     continue
                 layers = None
+            if bore and layers and len(layers & {0, len(copper) - 1}) != 1:  # else a hole with a land on one side of the board
+                layers = None
             points = [transform(p, at=spot, angle=angle) for p in ((a + shift[0], b - shift[1]) for a, b in land)]
             number = str(int(pad[1])) if isinstance(pad[1], float) else str(pad[1])
-            pads.append(Pad(refdes, number, net_of(pad) or None, None if bore else layers,
+            pads.append(Pad(refdes, number, net_of(pad) or None, layers,
                             Shape(tuple(points), radius, filled=not radius), spot, bore, angle=angle))
         for item in _all(node, "fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve"):
             figure(item, place, refdes)
@@ -265,6 +267,8 @@ def read_board(path: Path) -> Board:
     for item in _all(tree, "gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly", "gr_curve"):
         figure(item, lambda p: p, "copper shape")
     for item in _all(tree, "segment", "arc"):
+        if _one(item, "layer")[0] not in index:
+            continue  # KiCad does not make this copper either
         a, b, layer, width = _at(_one(item, "start")), _at(_one(item, "end")), index[_one(item, "layer")[0]], _one(item, "width")[0]
         if item[0] == "segment":
             segments.append(Segment(net_of(item), layer, width, a, b, len(segments)))

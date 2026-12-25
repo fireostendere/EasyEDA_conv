@@ -21,12 +21,20 @@ IDS = uuid.UUID("6f9619ff-8b86-d011-b42d-00cf4fc964ff")  # KiCad makes the path 
 
 def records(path: Path) -> list[dict[str, str]]:
     """The records of a sheet: field names in capitals -> text."""
-    with olefile.OleFileIO(path) as ole:
-        data = ole.openstream("FileHeader").read()
-    found, at = [], 0
-    while at + 4 <= len(data):
-        size = int.from_bytes(data[at:at + 4], "little") & 0xFFFFFF  # the top byte marks a record that is no text
-        row, at = data[at + 4:at + 4 + size], at + 4 + size
+    if olefile.isOleFile(path):
+        with olefile.OleFileIO(path) as ole:
+            data = ole.openstream("FileHeader").read()
+        rows, at = [], 0
+        while at + 4 <= len(data):
+            size = int.from_bytes(data[at:at + 4], "little") & 0xFFFFFF  # the top byte marks a record that is no text
+            rows.append(data[at + 4:at + 4 + size])
+            at += 4 + size
+    else:  # saved as text: a record a line
+        rows = [line for line in path.read_bytes().splitlines() if line.startswith(b"|")]
+        if not rows:
+            raise ValueError(f"{path.name} is no sheet of Altium")
+    found = []
+    for row in rows:
         fields: dict[str, str] = {}
         for piece in row.rstrip(b"\0").split(b"|"):
             key, mark, value = piece.partition(b"=")

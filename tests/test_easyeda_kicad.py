@@ -11,12 +11,11 @@ from pathlib import Path
 import pytest
 from test_easyeda_pro import R0603, board, epro, project, text  # noqa: F401
 
-from easyeda_conv import easyeda_kicad, easyeda_pro
+from easyeda_conv import easyeda_kicad, easyeda_pro, kicad_program
 from easyeda_conv.easyeda_kicad import convert, main
 from easyeda_conv.easyeda_kicad_board import Written, middle, smooth
 from easyeda_conv.easyeda_kicad_sheets import Names, Sheets, escaped, whole
 from easyeda_conv.kicad_board import read_board
-from easyeda_conv.kicad_easyeda import _kicad
 
 MINI = Path(__file__).parent / "fixtures" / "kicad_easyeda"
 MIL = 0.0254
@@ -24,7 +23,7 @@ MIL = 0.0254
 
 def installed() -> bool:
     try:
-        return bool(_kicad())
+        return bool(kicad_program.find())
     except ValueError:
         return False
 
@@ -53,7 +52,7 @@ def silent(monkeypatch):
         return {"violations": [], "unconnected_items": []}
 
     monkeypatch.setattr(easyeda_kicad, "checked", checked)
-    monkeypatch.setattr(easyeda_kicad, "_kicad", lambda: "kicad-cli")
+    monkeypatch.setattr(kicad_program, "find", lambda: "kicad-cli")
     return said
 
 
