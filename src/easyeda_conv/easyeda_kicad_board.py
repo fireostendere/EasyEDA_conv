@@ -16,6 +16,7 @@ from typing import Any
 
 from .easyeda_kicad_sheets import PAPERS, Names, Placed, escaped, named_fields, num, number, quoted, switched_off, xy
 from .easyeda_pro import (
+    CLOSED,
     BOTTOM,
     FLIP,
     MIL,
@@ -33,6 +34,7 @@ from .easyeda_pro import (
     paths_of,
     runs_of,
 )
+from .figures import middle
 from .geom import Point, Shape, box_of, distance, keyholed, point_in_polygon, point_segment_distance, polygon_area, transform
 
 LAYERS = {3: "F.SilkS", 4: "B.SilkS", 5: "F.Mask", 6: "B.Mask", 7: "F.Paste", 8: "B.Paste", 9: "F.Fab", 10: "B.Fab", OUTLINE: "Edge.Cuts",
@@ -42,7 +44,6 @@ UNDER = {"F.Fab": "B.Fab"}  # what EasyEDA has one layer for, on the lower side
 KICAD_LAYERS = [(32, "B.Adhes"), (33, "F.Adhes"), (34, "B.Paste"), (35, "F.Paste"), (36, "B.SilkS"), (37, "F.SilkS"), (38, "B.Mask"),
                 (39, "F.Mask"), (40, "Dwgs.User"), (41, "Cmts.User"), (42, "Eco1.User"), (43, "Eco2.User"), (44, "Edge.Cuts"),
                 (45, "Margin"), (46, "B.CrtYd"), (47, "F.CrtYd"), (48, "B.Fab"), (49, "F.Fab"), *((49 + i, f"User.{i}") for i in range(1, 10))]
-CLOSED = -1000  # mil: an opening shrunk by so much is none
 SCRAP = 0.002 / MIL  # shorter pieces of an edge KiCad calls broken; it joins ends 0.01 mm apart
 GAP = 0.1 / MIL  # ends of the board's outline so near each other are meant to meet
 FINE = 0.005 / MIL  # how far a chord may lie off its arc
@@ -56,12 +57,6 @@ COPPER_KINDS = {0: "Type == 'Track'", 1: "Pad_Type == 'SMD'", 2: "Pad_Type == 'T
 POURS, EDGE, HOLE = 7, 11, 12
 
 Place = Callable[[Point], Point]
-
-
-def middle(a: Point, b: Point, turn: float) -> Point:
-    """The point half way along the arc from a to b that turns by so many degrees, counter-clockwise positive."""
-    rise = math.tan(math.radians(turn) / 4) / 2
-    return (a[0] + b[0]) / 2 + (b[1] - a[1]) * rise, (a[1] + b[1]) / 2 - (b[0] - a[0]) * rise
 
 
 def flat(raw: list[Any]) -> list[Point]:

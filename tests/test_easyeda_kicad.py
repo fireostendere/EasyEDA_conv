@@ -12,9 +12,11 @@ import pytest
 from test_easyeda_pro import R0603, board, epro, project, text  # noqa: F401
 
 from easyeda_conv import easyeda_kicad, easyeda_pro, kicad_program
-from easyeda_conv.easyeda_kicad import convert, main
+from easyeda_conv.cli import main
+from easyeda_conv.easyeda_kicad import convert
 from easyeda_conv.easyeda_kicad_board import Written, middle, smooth
 from easyeda_conv.easyeda_kicad_sheets import Names, Sheets, escaped, whole
+from easyeda_conv.geom import polygon_area
 from easyeda_conv.kicad_board import read_board
 
 MINI = Path(__file__).parent / "fixtures" / "kicad_easyeda"
@@ -58,7 +60,8 @@ def silent(monkeypatch):
 
 def test_a_board_goes_over_whole(tmp_path, epro, silent):  # noqa: F811
     report = convert(changed(epro, tmp_path / "in.epro"), tmp_path / "out")
-    assert report["compared"] == {"pads": 7, "tracks": 3, "arcs": 1, "vias": 1, "pours": 1, "outline": 1, "holes": 3}
+    assert report["compared"] == {"pads": 7, "tracks": 3, "arcs": 1, "vias": 1, "pours": 1, "outline": 1, "holes": 3,
+                                  "areas of pads": 7, "openings of pads": 14}
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == \
         ["fp-lib-table", "out.kicad_dru", "out.kicad_pcb", "out.kicad_pro", "out.pretty"]
     b = read_board(tmp_path / "out" / "out.kicad_pcb")
@@ -78,7 +81,7 @@ def test_a_board_that_comes_back_otherwise_is_not_kept(tmp_path, epro, silent): 
     with pytest.raises(ValueError, match="tracks: 1 missing"):
         convert(source, tmp_path / "out")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["demo.epro", "in.epro"]  # no folder, no draft
-    assert main([str(source), "--out", str(tmp_path / "out")]) == 2
+    assert main([str(source), "--out", str(tmp_path / "out"), "--kicad-cli", "kicad-cli"]) == 2
 
 
 def test_nets_that_touch_in_the_source_are_named_and_no_reason_to_stop(tmp_path, epro, silent):  # noqa: F811
@@ -130,10 +133,18 @@ def test_the_edge_is_closed_and_has_no_scraps(tmp_path, epro):  # noqa: F811
 
 
 def test_an_edge_of_pieces_shorter_than_the_gaps_it_may_have_is_whole():
-    # a round cut-out of 48 pieces, each 2.6 mil long; open ends are joined across 5 mil
-    ring = [(20 * math.cos(math.tau * i / 48), 20 * math.sin(math.tau * i / 48)) for i in range(48)]
+    # a round cut-out of 48 pieces, each 0.066 mm long; open ends are joined across 0.127 mm
+    ring = [(0.5 * math.cos(math.tau * i / 48), 0.5 * math.sin(math.tau * i / 48)) for i in range(48)]
     assert [len(r) for r in easyeda_pro._rings([[a, b] for a, b in zip(ring, ring[1:] + ring[:1])])] == [48]
-    assert [len(r) for r in easyeda_pro._rings([[(0, 2), (0, 100), (100, 100)], [(100, 100), (100, 0), (0, 0)]])] == [5]  # a gap of 2 mil
+    assert [len(r) for r in easyeda_pro._rings([[(0, 0.05), (0, 3), (3, 3)], [(3, 3), (3, 0), (0, 0)]])] == [5]  # a gap of 0.05 mm
+
+
+def test_an_edge_drawn_twice_or_with_a_line_across_is_the_outermost_ring():
+    sides = [[(0, 0), (9, 0)], [(9, 0), (9, 5)], [(9, 5), (0, 5)], [(0, 5), (0, 0)]]
+    slot = [[(2, 2), (3, 2)], [(3, 2), (3, 3)], [(3, 3), (2, 3)], [(2, 3), (2, 2)]]
+    rings = easyeda_pro._rings([*sides, *(side[::-1] for side in sides), [(4, 0), (4, 5)], *slot, [(7, 1), (8, 1)]])
+    assert sorted(polygon_area(r) for r in rings) == [1, 45]
+    assert easyeda_pro._rings(sides[:3]) == [] and easyeda_pro._rings([]) == []
 
 
 def test_copper_drawn_on_a_pad_belongs_to_it(tmp_path, epro):  # noqa: F811

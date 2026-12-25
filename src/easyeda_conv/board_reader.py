@@ -19,13 +19,13 @@ import xml.etree.ElementTree as ET
 import zlib
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 from .xml_load import Export, load_export
-from .geom import Point, Shape, box_of, distance, point_in_polygon, rectangle, transform
+from .geom import Point, Shape, box_of, distance, rectangle, transform
 from .text import HEIGHT_MM_PER_PT, block_size, marking_anchor, marking_size, text_corners
 
 ELLIPSE_SIDES = 24  # a non-round ellipse pad becomes a polygon of this many sides
@@ -149,10 +149,27 @@ class Pad:
     # the pad's own pour joint where it overrides the pour's (DipTrace <CustomSpokes>): copper layer (-1: every layer) ->
     # "none" (Type 2, never joined), or the spoke style of Type 1 ("Direct", "4 spoke", ...); a layer not named: the pour's
     pour_joints: dict[int, str] = field(default_factory=dict)
+    # how much wider than the land its openings are, mm: in the mask above and below, in the stencil above and below;
+    # None where there is no opening
+    openings: tuple[float | None, ...] = (None, None, None, None)
+    # a copper layer on which a drilled pad's or a via's land is not `shape` -> the one it has there, None for none
+    lands: dict[int, Shape | None] = field(default_factory=dict)
 
     # DipTrace MCP uses a conservative sharp-corner envelope for rounded rectangles.
     # Only routing uses that envelope; pours and acceptance see the real pad.
     routing_envelope: Shape | None = None
+
+    def with_lands(self, lands: dict[int, Shape | None]) -> Pad:
+        """This drilled pad with the land it has on each copper layer: `shape` is the uppermost, and where one side of the
+        board has none, `layers` are those that have."""
+        shape = next((land for _, land in sorted(lands.items()) if land), self.shape)
+        bare = {i for i, land in lands.items() if not land}
+        one_sided = len(bare & {min(lands), max(lands)}) == 1
+        return replace(self, shape=shape, layers=frozenset(lands) - bare if one_sided else None,
+                       lands={i: land for i, land in lands.items() if land != shape and (land or not one_sided)})
+
+    def land_on(self, layer: int) -> Shape | None:
+        return self.lands.get(layer, self.shape) if self.layers is None or layer in self.layers else None
 
     @property
     def part(self) -> bool:
@@ -371,8 +388,8 @@ def rounded_rectangle(w: float, h: float, r: float, ox: float = 0.0, oy: float =
     ring: list[Point] = []
     for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
         cx, cy = ox + sx * (w / 2 - r), oy + sy * (h / 2 - r)
-        start = math.pi + i * math.pi / 2  # each corner is a quarter turn, in five points
-        turns = [start + k * math.pi / 8 for k in range(5)]
+        start = math.pi + i * math.pi / 2  # each corner is a quarter turn, its chords 0.002 mm off a radius of 4 mm
+        turns = [start + k * math.pi / 48 for k in range(25)]
         ring += [(cx + r * math.cos(a), cy + r * math.sin(a)) for a in turns]
     return ring
 

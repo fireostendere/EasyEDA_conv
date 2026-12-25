@@ -12,11 +12,10 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 from . import kicad_program
 from .easyeda_editor import _windows
-from .sexpr import _all, _children, _one, parse
+from .sexpr import _children, _one, parse
 
 SHAPES = {"Input": "input", "Output": "output", "BiDi": "bidirectional", "3State": "tri_state", "UnSpc": "passive",
           "I": "input", "O": "output", "B": "bidirectional", "T": "tri_state", "U": "passive"}

@@ -1,15 +1,21 @@
 # EasyEDA_conv
 
 Projects of other PCB tools as EasyEDA Pro projects: sheets and board together, read back after writing and compared with
-their source. If the result is not what the source holds, no file is written.
+their source. If a net, a pad or a track differs, no file is written. Then the Gerber files EasyEDA itself makes of the
+result are compared, layer by layer, with those KiCad makes of the source.
 
-Work in progress. What runs today:
+    easyeda-conv board.PcbDoc --out project.eprj2 --report report.html
+    easyeda-conv doctor
 
-| From | To | Command |
-|---|---|---|
-| KiCad 5 to 10 | `.epro2`, `.eprj2` | `python -m easyeda_conv.kicad_easyeda board.kicad_pcb --out project.epro2 --editor <easyeda-pro.exe>` |
-| DipTrace XML | `.epro2`, `.eprj2` | `python -m easyeda_conv.diptrace_easyeda board.dipxml schematic.dchxml --out project.epro2` |
-| EasyEDA Pro | KiCad | `python -m easyeda_conv.easyeda_kicad project.epro2 --out folder` |
+| From | To |
+|---|---|
+| KiCad 5 to 10 | `.epro2`, `.eprj2`, `.eprj3` |
+| Altium, Eagle, PADS, OrCAD and Allegro, CADSTAR, P-CAD, DipTrace, Sprint-Layout, gEDA and the other formats KiCad 11 imports | the same |
+| DipTrace XML | the same |
+| EasyEDA Pro | a KiCad project |
+
+It needs EasyEDA Pro 4 (`lceda-pro` or `easyeda-pro`), KiCad and Node.js; for the files of other tools the KiCad has to be
+version 11 or newer. Work in progress.
 
 ## Origin
 

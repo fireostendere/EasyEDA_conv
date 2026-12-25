@@ -21,13 +21,16 @@ def run(program: str, *args: str, timeout: int = 600) -> subprocess.CompletedPro
 
 
 @lru_cache
-def release(program: str) -> int:
-    """The number of a KiCad's release, 0 for a program that does not say."""
+def version(program: str) -> str:
+    """What a KiCad calls its release, nothing for a program that does not say."""
     try:
-        said = run(program, "version", timeout=60).stdout.decode("ascii", "replace")
+        return run(program, "version", timeout=60).stdout.decode("ascii", "replace").strip()
     except OSError:
-        return 0
-    return int((re.match(r"\s*(\d+)", said) or [0, 0])[1])
+        return ""
+
+
+def release(program: str) -> int:
+    return int((re.match(r"\d+", version(program)) or [0])[0])
 
 
 def local(program: str) -> str:
@@ -37,12 +40,16 @@ def local(program: str) -> str:
     return subprocess.run(["wslpath", "-u", program], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def places() -> list[Path]:
+    """The folders of Windows that programs are installed in, as this system names them."""
+    return [p for drive in ("/mnt/c", "C:/") for p in (Path(drive, "Program Files"), *Path(drive, "Users").glob("*/AppData/Local/Programs"))]
+
+
 def find(least: int = 0) -> str:
     """kicad-cli: on PATH, else the newest release up to KiCad 10, which most have. The importers of other tools' files
     came with version 11, `least` for them."""
-    places = [p for drive in ("/mnt/c", "C:/") for p in (Path(drive, "Program Files"), *Path(drive, "Users").glob("*/AppData/Local/Programs"))]
     installed = {p: [int(n) for n in re.findall(r"\d+", p.parts[-3])] or [0]
-                 for place in places for shape in ("KiCad/*", "KiCad*") for p in place.glob(f"{shape}/bin/kicad-cli.exe")}
+                 for place in places() for shape in ("KiCad/*", "KiCad*") for p in place.glob(f"{shape}/bin/kicad-cli.exe")}
     if (on_path := shutil.which("kicad-cli")) and (not least or release(on_path) >= least):
         return on_path
     fit = [p for p, v in installed.items() if v[0] >= least] if least else [p for p, v in installed.items() if v[0] < 11] or list(installed)

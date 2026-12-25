@@ -1,0 +1,62 @@
+"""The one command: which converter takes which files, and what it leaves behind."""
+
+import json
+
+import pytest
+from shapely.geometry import MultiPolygon, box
+
+from easyeda_conv import cli, diptrace_easyeda, easyeda_kicad, foreign, gerber, kicad_easyeda
+from easyeda_conv.proof import Layer
+
+
+def layer(name, here, there):
+    return Layer(name, MultiPolygon([here]), MultiPolygon([there]), gerber.compare(here, there, 0.02))
+
+
+@pytest.fixture
+def called(monkeypatch):
+    """The converters replaced by what they are given; `proof` is what they find."""
+    said = {"proof": [layer("F.Cu", box(0, 0, 9, 5), box(0, 0, 9, 5))]}
+
+    def fake(module):
+        def convert(*args, **options):
+            said["by"] = module.__name__.rpartition(".")[2], args, options
+            return {"written": str(args[-1 if module is easyeda_kicad else 2 if module is diptrace_easyeda else 1]), "sha256": "0", "compared": {"pads": 2}, "changed": ["<one> thing"],
+                    "not_carried": [], "source_sheets_and_board_differ": [], "proof": said["proof"]}
+        monkeypatch.setattr(module, "convert", convert)
+
+    for module in (diptrace_easyeda, easyeda_kicad, foreign, kicad_easyeda):
+        fake(module)
+    return said
+
+
+def test_files_go_to_the_converter_that_reads_them(tmp_path, called):
+    (tmp_path / "b.kicad_pcb").write_text("(kicad_pcb (version 20260206))")
+    tools = ["--editor", "none", "--kicad-cli", "none"]
+    for files, by in ((["b.kicad_pro"], "kicad_easyeda"), (["b.kicad_sch", "b.kicad_pcb"], "kicad_easyeda"), (["a.PcbDoc", "a.SchDoc"], "foreign"),
+                      (["a.lay6"], "foreign"), (["a.dchxml", "a.dipxml"], "diptrace_easyeda"), (["a.eprj2#Main"], "easyeda_kicad")):
+        assert cli.main([*(str(tmp_path / f) for f in files), "--out", str(tmp_path / "x.epro2"), *tools]) == 0
+        assert called["by"][0] == by
+    assert called["by"][1][0].name == "a.eprj2#Main"
+    assert cli.main([str(tmp_path / "b.kicad_pcb"), "--out", "x.epro2", "--no-proof", *tools]) == 0
+    assert called["by"][1][0] == tmp_path / "b.kicad_pcb" and called["by"][2]["proven"] is False
+
+
+@pytest.mark.parametrize("files, message", [(["a.dipxml"], "in pairs"), (["none.kicad_sch"], "is not there"), (["a.epro2", "b.epro2"], "one EasyEDA project"),
+                                            (["a.kicad_pcb", "b.PcbDoc"], "one project at a time")])
+def test_files_that_do_not_go_together(tmp_path, called, capsys, files, message):
+    assert cli.main([*(str(tmp_path / f) for f in files), "--out", str(tmp_path / "x.epro2"), "--editor", "none", "--kicad-cli", "none"]) == 2
+    assert message in capsys.readouterr().err
+
+
+def test_a_layer_that_differs_is_said_and_drawn(tmp_path, called, capsys):
+    called["proof"].append(layer("B.SilkS", box(0, 0, 4, 4), box(0, 0, 4, 3)))
+    page, data = tmp_path / "r.html", tmp_path / "r.json"
+    assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", str(tmp_path / "x.epro2"), "--editor", "none", "--kicad-cli", "none",
+                     "--report", str(page), "--report", str(data)]) == cli.DIFFERS
+    assert "B.SilkS DIFFERS: 0.000 mm² more, 3.920 mm² less" in capsys.readouterr().out
+    facts = {row["layer"]: row for row in json.loads(data.read_text(encoding="utf-8"))["proof"]}
+    assert facts["F.Cu"]["same"] and facts["B.SilkS"]["within_mm"] is None and facts["B.SilkS"]["less_mm2"] == 3.92
+    text = page.read_text(encoding="utf-8")
+    assert text.count("<svg") == 2 and text.count('class="less"') == 1 and "&lt;one&gt; thing" in text and "verdict bad" in text
+    assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", "x.epro2", "--report", "r.txt"]) == 2

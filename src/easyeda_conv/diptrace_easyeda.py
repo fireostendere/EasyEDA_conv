@@ -12,14 +12,11 @@ imports the project in a hidden window, sets the net classes, pours the copper, 
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import math
-import os
 import re
 import secrets
-import sys
 import time
 import xml.etree.ElementTree as ET
 import zipfile
@@ -27,14 +24,15 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import replace
 from importlib.resources import files
-from itertools import pairwise
+from itertools import pairwise, product
+from operator import add
 from pathlib import Path
 from typing import Any
 
 from . import easyeda_editor, easyeda_pro
 from .connectivity import open_nets
 from .board_reader import DEFAULT_LINE_MM, Board, Pour, _f, _paste, _pad_shape, _points, read_board
-from .easyeda_pro import MULTI, OUTLINE
+from .easyeda_pro import CLOSED, MULTI, OUTLINE
 from .geom import Point, Shape, box_of, point_segment_distance, polygon_area, transform
 from .schematic_reader import Part, Schematic, hierarchy_nets, read_schematic
 from .xml_load import load_export
@@ -44,7 +42,6 @@ GRID = 0.254  # mm: a sheet counts in 0.01 inch
 VERSION = "4.1.128"  # of the editor whose blank project easyeda_blank.jsonl is
 TEXT = 0.4935 * 0.8 / GRID  # DipTrace points -> height of a sheet's letters
 TOLERANCE = 2e-3  # mm: rounding on the way there and back
-NEVER = -1000  # mil: an opening shrunk by this much is none
 PART, FLAG, PORT, FRAME, DRAWING = 2, 18, 19, 20, 21  # kinds of symbol
 LAYERS = {"Top Silk": 3, "Bottom Silk": 4, "Top Mask": 5, "Bottom Mask": 6, "Top Paste": 7, "Bottom Paste": 8,
           "Top Assy": 9, "Bottom Assy": 10, "Top Courtyard": 13, "Bottom Courtyard": 13, "Top Outline": 48,
@@ -456,8 +453,8 @@ class _Writer:
         shrink = _m(-float(states["CustomShrink"])) if states.get("CustomShrink") else None
 
         def opening(side: str) -> tuple[float | None, float | None]:
-            return (NEVER if states.get(side + "Mask") == "Tented" else swell,
-                    NEVER if through or states.get(side + "Paste") in ("No Solder", "Segments") else shrink)
+            return (CLOSED if states.get(side + "Mask") == "Tented" else swell,
+                    CLOSED if through or states.get(side + "Paste") in ("No Solder", "Segments") else shrink)
 
         top, low = opening("Top"), opening("Bot")
         if any(v is not None for v in top + low):  # beside one expansion of its own the editor takes the rest for 0
@@ -1162,17 +1159,20 @@ def _number(raw: str | None, default: float) -> float:
 def _off(source: list[Any], found: list[Any], what: str, tolerance: float = TOLERANCE) -> list[str]:
     """Objects of `source` with no counterpart in `found` within the rounding, and those left over. An object is
     (key, numbers); counterparts have one key."""
+    cell = lambda numbers: tuple(round(n / (4 * tolerance)) for n in numbers[:2])  # noqa: E731 - by place: a board has thousands of vias of one net
     left: dict[Any, list[tuple[float, ...]]] = defaultdict(list)
     for key, numbers in found:
-        left[key].append(numbers)
+        left[key, cell(numbers)].append(numbers)
     missing = []
     for key, numbers in source:
-        near = min(left[key], key=lambda o: max((abs(a - b) for a, b in zip(numbers, o)), default=0), default=None)
-        if near is None or max((abs(a - b) for a, b in zip(numbers, near)), default=0) > tolerance:
+        near = [(max((abs(a - b) for a, b in zip(numbers, o)), default=0), o, where) for steps in product((-1, 0, 1), repeat=len(numbers[:2]))
+                if (where := (key, tuple(map(add, cell(numbers), steps)))) in left for o in left[where]]
+        off, o, where = min(near, key=lambda n: n[0], default=(math.inf, numbers, None))
+        if off > tolerance:
             missing.append((key, tuple(round(n, 4) for n in numbers)))
         else:
-            left[key].remove(near)
-    extra = [(key, tuple(round(n, 4) for n in o)) for key, rest in left.items() for o in rest]
+            left[where].remove(o)
+    extra = [(key, tuple(round(n, 4) for n in o)) for (key, _), rest in left.items() for o in rest]
     return [f"{what}: {len(items)} {word}, such as {items[0]}" for items, word in
             ((missing, "missing"), (extra, "that the source does not have")) if items]
 
@@ -1263,16 +1263,15 @@ def disagreements(writer: _Writer) -> list[str]:
 def convert(board: Path, schematic: Path, out: Path, *, title: str | None = None, editor: str | None = None) -> dict[str, Any]:
     """Write the project at `out` and return the report. Raises ValueError and leaves `out` as it was when the
     project read back is not what the sources hold."""
-    if out.suffix.lower() not in (".epro2", ".eprj2"):
-        raise ValueError("--out must end in .epro2 or .eprj2")
-    if out.suffix.lower() == ".eprj2" and not editor:
-        raise ValueError("an .eprj2 is made by EasyEDA itself: give --editor, or write an .epro2 and import that")
+    home, kind = easyeda_editor.home(out), out.suffix.lower()
+    if kind != ".epro2" and not editor:
+        raise ValueError(f"an {kind} is made by EasyEDA itself: give --editor, or write an .epro2 and import that")
     title = title or out.stem
     if not re.fullmatch(r"[\w .()+-]+", title):
         raise ValueError(f"the title {title!r} is also a file's name: letters, digits, spaces and _.()+- only")
     writer = _Writer(board, schematic, title)
     stream = writer.write()
-    draft = out.with_name(f".{secrets.token_hex(6)}.epro2")
+    draft = home / f".{secrets.token_hex(6)}.epro2"
     made: Path | None = None
     try:
         with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -1282,7 +1281,8 @@ def convert(board: Path, schematic: Path, out: Path, *, title: str | None = None
         off, counted = compare(writer, draft)
         report: dict[str, Any] = {"written": str(out), "compared": counted}
         if not off and editor:
-            made, report["editor"] = easyeda_editor.finish(editor, draft, title, writer.members(), _editor_wanted(writer))
+            made, report["editor"] = easyeda_editor.finish(editor, draft, title, writer.members(), _editor_wanted(writer),
+                                                           ".eprj2" if kind == ".epro2" else kind)
             off, _ = compare(writer, made)
             broken = open_nets(writer.b)
             there = report["editor"].pop("open_nets")
@@ -1290,11 +1290,10 @@ def convert(board: Path, schematic: Path, out: Path, *, title: str | None = None
             report["editor"]["OPEN_ONLY_HERE"] = [n for n in there if n not in broken]
         if off:
             raise ValueError("the project read back is not the source's:\n  " + "\n  ".join(off))
-        os.replace(made or draft, out)
+        easyeda_editor.keep(made or draft, out)
     finally:
-        draft.unlink(missing_ok=True)
-        if made is not None:
-            made.unlink(missing_ok=True)
+        easyeda_editor.drop(draft)
+        easyeda_editor.drop(made)
     report["sha256"] = hashlib.sha256(out.read_bytes()).hexdigest()
     report["changed"] = [f"{n} x {what}" if n > 1 else what for what, n in writer.lost.items()]
     report["source_sheets_and_board_differ"] = disagreements(writer)
@@ -1305,25 +1304,3 @@ def convert(board: Path, schematic: Path, out: Path, *, title: str | None = None
 def _editor_wanted(writer: _Writer) -> dict[str, str]:
     """The netlist to expect of the editor; it lists only parts that go to the board."""
     return {".".join(k): v for k, v in _wanted_pins(writer).items() if v and k[0] in writer.numbers}
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m easyeda_conv.diptrace_easyeda", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("board", type=Path, help="DipTrace board XML export (.dipxml), in mm")
-    parser.add_argument("schematic", type=Path, help="its schematic's XML export (.dchxml), in mm")
-    parser.add_argument("--out", type=Path, required=True, help="the project to write: .epro2, or .eprj2 with --editor")
-    parser.add_argument("--title", help="the project's name (default: the name of --out)")
-    parser.add_argument("--editor", help="path of easyeda-pro.exe: import, pour and run DRC in a hidden window")
-    args = parser.parse_args(argv)
-    try:
-        report = convert(args.board, args.schematic, args.out, title=args.title, editor=args.editor)
-    except (OSError, ValueError, KeyError) as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 2
-    print(json.dumps(report, ensure_ascii=False, indent=1))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

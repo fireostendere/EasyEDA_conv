@@ -14,7 +14,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -268,13 +268,14 @@ def designated(board: str, names: dict[str, str]) -> tuple[str, int]:
     return "".join(out) + board[cursor:], n
 
 
-def convert(paths: Iterable[Path], out: Path, editor: str, *, title: str | None = None, kicad_cli: str | None = None) -> dict[str, Any]:
+def convert(paths: Iterable[Path], out: Path, editor: str, *, title: str | None = None, kicad_cli: str | None = None,
+            proven: bool = False) -> dict[str, Any]:
     """Write the project the files make at `out` and return the report, as `kicad_easyeda.convert` does."""
     files, kicad = gather(paths), kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find(11)
     with tempfile.TemporaryDirectory() as folder:
         brought = bring(files, Path(folder), kicad)
         report = kicad_easyeda.convert(brought.board, out, editor, title=title, kicad_cli=kicad, joined=brought.joined,
-                                       alone=brought.joined is None)
+                                       alone=brought.joined is None, proven=proven)
     report["changed"] = [f"{n} x {what}" if n > 1 else what for what, n in brought.changed.items()] + report["changed"]
     report["source"] = {"files": [p.name for p in files.paths]}
     if files.altium and files.altium.missing:

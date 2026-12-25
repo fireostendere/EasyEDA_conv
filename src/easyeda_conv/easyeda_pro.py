@@ -3,7 +3,7 @@
 A project is a set of documents, each a list of JSON rows (``["LINE", id, ...]``). It is saved as an
 ``.epro`` archive (one file per document) or as the editor's own ``.eprj`` database (one row per
 document). Editor 3 and 4 keep a stream of records with named fields instead: in an ``.epro2`` archive as it
-is, in an ``.eprj2`` database as its saved history (easyeda_history). Lengths are mil in a board and 0.01 inch in a
+is, in an ``.eprj2`` database as its saved history (easyeda_history), in an ``.eprj3`` folder cut into a file a page. Lengths are mil in a board and 0.01 inch in a
 sheet, Y up; everything here is turned into mm.
 """
 
@@ -14,22 +14,28 @@ import gzip
 import hashlib
 import json
 import math
+import re
 import sqlite3
 import zipfile
 from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import easyeda_history
+import shapely
+
+from . import easyeda_history, figures
 from .board_reader import Board, BoardText, Pad, Pour, Segment, rounded_rectangle
+from .figures import Figure
 from .geom import Point, Shape, point_segment_distance, polygon_area, transform
 from .schematic_reader import Net, Part, Pin, Schematic, Sheet, Wire, WireEnd
 
-SUFFIXES = (".epro", ".eprj", ".eprj2", ".epro2")
+SUFFIXES = (".epro", ".eprj", ".eprj2", ".epro2", ".eprj3")
 MIL = 0.0254
 ARC_STEP = math.radians(15)  # an arc is laid as chords no longer than this turn
 TOP, BOTTOM, OUTLINE, MULTI = 1, 2, 11, 12
+CLOSED = -1000  # mil: an opening shrunk by so much is none
 SIDE_LAYERS = {3: "Top Silk", 4: "Bottom Silk", 9: "Top Assy", 10: "Bottom Assy"}
 FLIP = {1: 2, 2: 1, 3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9}
 ORIGINS = [f"{x}_{y}" for x in ("LEFT", "CENTER", "RIGHT") for y in ("TOP", "MIDDLE", "BOTTOM")]  # of a text, from 1
@@ -129,8 +135,13 @@ def load(path: Path) -> Project:
         finally:
             db.close()
         return project
+    if path.suffix.lower() == ".eprj3":  # the index of a folder with a file for each page and each board
+        files = [p for shape in ("sch/*/*.ecfg", "sch/*/*.esch2", "pcb/*.epcb2") for p in sorted(path.parent.glob(shape))]
+        config = json.loads(data).get("config")  # until the editor saves the project for the first time
+        _stream(project, "\n".join([config if isinstance(config, str) else "", *(p.read_text(encoding="utf-8") for p in files)]))
+        return project
     if not zipfile.is_zipfile(path):
-        raise ValueError(f"{path}: not an EasyEDA Pro project (.epro or .epro2 archive, .eprj or .eprj2 database)")
+        raise ValueError(f"{path}: not an EasyEDA Pro project (.epro or .epro2 archive, .eprj or .eprj2 database, .eprj3 folder's index)")
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
         stream = sorted(n for n in names if n.endswith(".epru"))
@@ -164,6 +175,19 @@ def load(path: Path) -> Project:
     return project
 
 
+def _as_in_the_stream(fields: dict[str, Any]) -> dict[str, Any]:
+    """A record of a sheet or a symbol out of an .eprj3 folder, where Y points up: the stream has it down."""
+    turned = {k: -v if re.fullmatch(r"y|\w+Y\d?", k) and isinstance(v, (int, float)) else v for k, v in fields.items()}
+    if "points" in fields:
+        turned["points"] = [{"x": p["x"], "y": -p["y"]} for p in fields["points"] or []]
+    return turned
+
+
+def _shape_of(land: dict[str, Any]) -> list[Any]:
+    """A land of a stream's record as the older rows have it."""
+    return ["POLY", land.get("path")] if "path" in land else [land.get("padType"), land.get("width"), land.get("height"), land.get("radius", 0)]
+
+
 def _stream(project: Project, text: str) -> None:
     """Editor 3's and 4's records, `{"type", "id"}||{fields}|` a line, turned into the rows the older forms hold, so
     that one reader serves all. A stream is a log: a document may open many times, a later record of one type and id
@@ -179,6 +203,8 @@ def _stream(project: Project, text: str) -> None:
             continue
         body = line[end + 2:].rstrip("\r").rstrip("|")
         fields = json.loads(body) if body else None
+        if fields and fields.get("yAxisDirection") == "up":
+            fields = _as_in_the_stream(fields)
         kind, ident = str(record.get("type")), str(record.get("id"))
         project.ticket = max(project.ticket, int(record.get("ticket") or 0))
         if kind == "DOCHEAD":
@@ -243,20 +269,18 @@ def _stream(project: Project, text: str) -> None:
                 elif t == "TEARDROP":
                     rows.append(["TEARDROP", i, f.get("netName"), f.get("layerId"), f.get("path")])
                 elif t == "PAD":
-                    hole, land = f.get("hole"), f.get("defaultPad") or {}
-                    shape = ["POLY", land.get("path")] if "path" in land else \
-                        [land.get("padType"), land.get("width"), land.get("height"), land.get("radius", 0)]
+                    hole = f.get("hole")
                     rows.append(["PAD", i, 0, f.get("netName"), f.get("layerId"), f.get("num"), f.get("centerX"), f.get("centerY"),
                                  f.get("padAngle"), [hole.get("holeType"), hole.get("width"), hole.get("height")] if hole else None,
-                                 shape, f.get("specialPad") or [], f.get("padOffsetX"), f.get("padOffsetY"), f.get("relativeAngle"),
+                                 _shape_of(f.get("defaultPad") or {}), f.get("specialPad") or [], f.get("padOffsetX"), f.get("padOffsetY"), f.get("relativeAngle"),
                                  f.get("plated", True), 0, f.get("topSolderExpansion"), f.get("bottomSolderExpansion"),
-                                 f.get("topPasteExpansion"), f.get("bottomPasteExpansion")])
+                                 f.get("topPasteExpansion"), f.get("bottomPasteExpansion"), 0, f.get("unusedInnerLayers")])
                 elif t == "PAD_NET" and key:
                     rows.append(["PAD_NET", key[1], key[2], f.get("padNet")])
                 elif t == "VIA":
                     rows.append(["VIA", i, 0, f.get("netName"), f.get("ruleName") if f.get("viaType") == "BLIND" else "",
                                  f.get("centerX"), f.get("centerY"), f.get("holeDiameter"), f.get("viaDiameter"), 0,
-                                 f.get("topSolderExpansion"), f.get("bottomSolderExpansion")])
+                                 f.get("topSolderExpansion"), f.get("bottomSolderExpansion"), f.get("unusedInnerLayers")])
                 elif t == "LINE":
                     rows.append(["LINE", i, 0, f.get("netName"), f.get("layerId"), f.get("startX"), f.get("startY"), f.get("endX"),
                                  f.get("endY"), f.get("width"), 0])
@@ -284,6 +308,9 @@ def _stream(project: Project, text: str) -> None:
                         rows.append(["RULE", "1", key[2], default, ["mm", context["safeSpacing"][0].get("content")]])
                     elif key[1] == "TRACK" and (context.get("track") or {}).get("content"):
                         rows.append(["RULE", "3", key[2], default, ["mm", context["track"]["content"][0].get("stroMin")]])
+                    elif key[1] in ("PASTE", "SOLDER"):
+                        rows.append(["RULE", "8" if key[1] == "PASTE" else "9", key[2], default, [
+                            "mm", *(context.get(k) for k in ("padTopExpan", "padBotExpan", "viaTopExpan", "viaBotExpan"))]])
                     elif key[1] == "BLIND":  # the older format has the same rows without names of their fields
                         rows.append(["RULE", "4", key[2], default, [
                             [b.get("name"), b.get("staLayerId"), b.get("endLayerId")]
@@ -387,31 +414,8 @@ def _path(raw: list[Any]) -> tuple[list[Point], bool]:
     """Points of one drawn path in the file's own units, and whether it is a closed figure by kind."""
     if not raw:
         return [], False
-    if raw[0] == "R":  # x, y of the top left corner, width, height, turn, corner radius
-        x, y, w, h = raw[1:5]
-        turn = math.radians(raw[5] if len(raw) > 5 and raw[5] else 0.0)
-        ring = [(0.0, 0.0), (w, 0.0), (w, -h), (0.0, -h)]
-        return [transform(p, at=(x, y), angle=turn) for p in ring], True
-    if raw[0] == "CIRCLE":
-        cx, cy, r = raw[1:4]
-        steps = 24
-        return [(cx + r * math.cos(2 * math.pi * i / steps), cy + r * math.sin(2 * math.pi * i / steps))
-                for i in range(steps)], True
-    points: list[Point] = []
-    mode, i = "L", 0
-    while i < len(raw):
-        item = raw[i]
-        if isinstance(item, str):
-            mode, i = item, i + 1
-            continue
-        if mode in ("ARC", "CARC") and points:
-            sweep, end = math.radians(raw[i]), (raw[i + 1], raw[i + 2])
-            points.extend(_arc(points[-1], end, sweep)[1:])
-            i += 3
-        else:
-            points.append((raw[i], raw[i + 1]))
-            i += 2
-    return points, False
+    points = figures.line_of(runs_of(raw), figures.SAG / MIL)
+    return (points[:-1], True) if raw[0] in ("R", "CIRCLE") else (points or [(raw[0], raw[1])], False)
 
 
 def paths_of(row: list[Any]) -> list[list[Any]]:
@@ -493,33 +497,63 @@ def _arc(a: Point, b: Point, sweep: float) -> list[Point]:
     return [a, *inner, b]
 
 
-def _rings(paths: list[list[Point]], reach: float = 5.0) -> list[list[Point]]:
-    """Closed rings out of drawn pieces: an outline is often many separate lines that only meet at their ends,
-    and not exactly (a real board closes with a 2.2 mil gap); `reach` is in mil."""
-    rings: list[list[Point]] = []
-    pieces = [list(path) for path in paths]
-    for near in (0.1, reach):  # those that do meet go first: a piece may be shorter than the reach
-        waiting, pieces = pieces, []
-        while waiting:
-            chain, grown = waiting.pop(), True
-            while grown and (len(chain) <= 3 or math.dist(chain[0], chain[-1]) > near):
-                grown = False
-                for i in range(len(waiting) - 1, -1, -1):  # the next one was mostly drawn next
-                    other = waiting[i]
-                    for fits, flip in ((other[0], False), (other[-1], True)):
-                        if math.dist(chain[-1], fits) <= near:
-                            chain += (other[::-1] if flip else other)[math.dist(chain[-1], fits) < 1e-6:]
-                            waiting.pop(i)
-                            grown = True
-                            break
-                    if grown:
-                        break
-            (rings if len(chain) > 3 and math.dist(chain[0], chain[-1]) <= near else pieces).append(chain)
-    return [ring[:-1] if math.dist(ring[0], ring[-1]) < 1e-6 else ring for ring in rings]
+def _rings(paths: list[list[Point]], reach: float = 0.127) -> list[list[Point]]:
+    """What drawn pieces go round, mm: of lines that hang together the outermost ring, so that a side drawn twice or a line
+    across does no harm. An outline is often many separate lines that meet at their ends, and not exactly (a real board
+    closes with a gap of 0.056 mm): open ends within `reach` of each other are joined."""
+    pieces = {tuple(sorted((p[0], p[-1]))) + (p[len(p) // 2],): p for p in paths if len(p) > 1}.values()
+    ends = [p[i] for p in pieces if p[0] != p[-1] for i in (0, -1)]
+    tree, lines = shapely.STRtree(shapely.points(ends)) if ends else None, [*pieces]
+    near = sorted((math.dist(ends[i], ends[j]), i, j) for i, j in zip(*tree.query(tree.geometries, "dwithin", reach).tolist()) if i < j) if tree else []
+    met: set[int] = set()
+    for gap, i, j in near:
+        if gap < 1e-9 or not {i, j} & met:
+            met |= {i, j}
+            lines += [[ends[i], ends[j]]] if gap else []
+    drawn = shapely.get_parts(shapely.union_all(shapely.linestrings([p for line in lines for p in line], indices=[
+        n for n, line in enumerate(lines) for _ in line]))) if lines else []
+    joined: dict[Point, Point] = {}
+
+    def whole(p: Point) -> Point:
+        while joined.setdefault(p, p) != p:
+            p = joined[p]
+        return p
+
+    for line in drawn:
+        joined[whole(line.coords[0])] = whole(line.coords[-1])
+    figures_: dict[Point, list[Any]] = {}
+    for line in drawn:
+        figures_.setdefault(whole(line.coords[0]), []).append(line)
+    return [list(area.exterior.coords)[:-1] for lines_ in figures_.values()
+            for area in shapely.get_parts(shapely.union_all(shapely.get_parts(shapely.polygonize(lines_)))) if area.geom_type == "Polygon"]
 
 
 def _mm(points: list[Point]) -> tuple[Point, ...]:
     return tuple((x * MIL, y * MIL) for x, y in points)
+
+
+def _line(raw: list[Any]) -> list[Point]:
+    """A drawn path in mm, a closed one back to where it began."""
+    points, closed = _path(raw)
+    return [*_mm(points + points[:1] if closed else points)]
+
+
+def _figure(row: list[Any], place: Callable[[Point], Point] = lambda p: p, under: bool = False, of: tuple[str, Point] | None = None) -> list[Figure]:
+    """A record drawn on the silkscreen, in the mask or in the stencil; a FILL's holes are not read."""
+    layer = FLIP.get(row[4], row[4]) if under else row[4]
+    if layer not in figures.LAYERS:
+        return []
+    if row[0] == "LINE":
+        runs, width = [((row[5], row[6]), (row[7], row[8]), 0.0)], row[9]
+    elif row[0] == "ARC":
+        runs, width = [((row[5], row[6]), (row[7], row[8]), float(row[9]))], row[10]
+    elif row[0] == "POLY":
+        runs, width = runs_of(row[6]), row[5]
+    else:
+        runs, width = runs_of(paths_of(row)[0]) if paths_of(row) else [], 0.0
+    put = lambda p: tuple(v * MIL for v in place(p))  # noqa: E731
+    runs = [(put(a), put(b), -turn if under else turn) for a, b, turn in runs if a != b]
+    return [Figure(figures.LAYERS[layer], tuple(runs), (width or 0.0) * MIL, row[0] == "FILL", of)] if runs else []
 
 
 def _pad_outline(shape: list[Any] | None, unknown: Counter[str]) -> list[Point] | tuple[Point, Point, float]:
@@ -627,22 +661,40 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
     bottom_parts = missing = 0
     drawn_in_footprints: list[tuple[str, int, Shape]] = []  # part, copper layer, area
     cut: list[list[Point]] = []  # cut-outs of the board
+    bare: list[tuple[str, Point, float | None, float | None]] = []  # holes without copper: how much wider the mask opens above and below
+    drawings = [f for kind in ("LINE", "ARC", "POLY", "FILL") for row in by_kind.get(kind, []) for f in _figure(row)]
+
+    usual = {row[1]: list(row[4]) + [None] * 5 for row in reversed(by_kind.get("RULE", [])) if row[1] in ("8", "9") and row[3]}
+    solder, paste = usual.get("9", [None, 2, 2, None, None]), usual.get("8", [None, 0, 0])
+
+    def openings(said: list[Any], rule: list[Any], under: bool = False, sides: Iterable[int] = (TOP, BOTTOM)) -> tuple[float | None, ...]:
+        """What a pad's or a via's record leaves open above and below, as mm wider than the land; None where nothing."""
+        found = [rule[i] if i >= len(said) or said[i] is None else said[i] for i in range(len(rule))]
+        found = [None if v is None or v <= CLOSED or (TOP, BOTTOM)[i % 2] not in sides else v * MIL for i, v in enumerate(found)]
+        return tuple([found[i ^ 1] for i in range(len(found))] if under else found)
+
+    def hidden(said: list[Any]) -> dict[int, None]:
+        """The inner layers on which a pad or a via has no land."""
+        return dict.fromkeys(index[i] for i in said[0] if i in index) if said and isinstance(said[0], list) else {}
 
     def add_pad(row: list[Any], owner: str, number: str, net: str | None, place: Any, turn: float,
                 under: bool) -> None:
         layer = FLIP.get(row[4], row[4]) if under else row[4]
-        outline = _pad_outline(row[10], unknown)
         own = math.radians(row[8] or 0.0)
         at = place((row[6], row[7]))
-        # a polygon land is drawn where it lies in the footprint, turned already; other lands about the pad's own centre
-        drawn = bool(row[10]) and row[10][0] == "POLY"
-        local = lambda p: place(p if drawn else transform(p, at=(row[6], row[7]), angle=own))  # noqa: E731
-        if isinstance(outline, tuple):
-            p, q, r = outline
-            ends = (local(p), local(q))
-            shape = Shape(_mm([ends[0]] if ends[0] == ends[1] else list(ends)), r * MIL)
-        else:
-            shape = Shape(_mm([local(p) for p in outline]), filled=True)
+
+        def land_of(said: list[Any]) -> Shape:
+            outline = _pad_outline(said, unknown)
+            # a polygon land is drawn where it lies in the footprint, turned already; other lands about the pad's own centre
+            drawn = bool(said) and said[0] == "POLY"
+            local = lambda p: place(p if drawn else transform(p, at=(row[6], row[7]), angle=own))  # noqa: E731
+            if isinstance(outline, tuple):
+                p, q, r = outline
+                ends = (local(p), local(q))
+                return Shape(_mm([ends[0]] if ends[0] == ends[1] else list(ends)), r * MIL)
+            return Shape(_mm([local(p) for p in outline]), filled=True)
+
+        shape = land_of(row[10])
         hole = row[9]
         size = min(float(hole[1]), float(hole[2])) * MIL if hole else 0.0  # a KiCad import gives SMD pads a hole of 0
         if size and len(row) > 13 and (row[12] or row[13]):  # the hole off the land's centre, in the pad's own frame
@@ -652,14 +704,20 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
             holes.append((at_mm, size, owner))
             box = shape.box
             if len(row) > 15 and not row[15] and max(box[2] - box[0], box[3] - box[1]) <= max(hole[1], hole[2]) * MIL + 1e-3:
+                less = (min(box[2] - box[0], box[3] - box[1]) - size) / 2  # the mask opens about the land, which may be smaller than the hole
+                bare.append((owner, at_mm, *(None if o is None else o + less for o in openings(row[17:19], solder[1:3], under))))
                 return  # not plated and no land around it: a hole without copper
-        on = copper(layer)
+        on, lands = copper(layer), dict[int, Shape | None](dict.fromkeys(layers, shape))
         if on is None and size:  # a land no larger than its hole leaves no copper on the layers it is for
             for first, last, land in ((s["startLayer"], s["endLayer"], s["pad"]) for s in row[11] if isinstance(s, dict)):
-                if max(land.get("width") or math.inf, land.get("height") or math.inf) <= max(hole[1], hole[2]) + 1e-3:
-                    on = (frozenset(layers) if on is None else on) - {
-                        i for ident, i in index.items() if first <= (FLIP.get(ident, ident) if under else ident) <= last}
-        pads.append(Pad(owner, number, net, on, shape, at_mm, size, angle=turn + (-own if under else own)))
+                none = max(land.get("width") or math.inf, land.get("height") or math.inf) <= max(hole[1], hole[2]) + 1e-3
+                lands.update(dict.fromkeys([i for ident, i in index.items() if first <= (FLIP.get(ident, ident) if under else ident) <= last],
+                                           None if none else land_of(_shape_of(land))))
+            lands.update(hidden(row[22:]))
+        pads.append(Pad(owner, number, net, on, shape, at_mm, size, angle=turn + (-own if under else own), openings=openings(
+            row[17:21], [*solder[1:3], *([None, None] if size else paste[1:3])], under, (row[4],) if row[4] in (TOP, BOTTOM) else (TOP, BOTTOM))))
+        if on is None and size:
+            pads[-1] = pads[-1].with_lands(lands)
 
     def device_of(mine: dict[str, Any]) -> dict[str, str]:
         return project.devices.get(str(mine.get("Device") or ""), {})
@@ -691,6 +749,8 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
             project.names.get(footprint, "")
         footprints[refdes] = (str(title), under)
         for row in source:
+            if row[0] in ("LINE", "ARC", "POLY", "FILL"):
+                drawings += _figure(row, place, under, (refdes, (x * MIL, y * MIL)))
             if row[0] == "PAD":
                 number = str(row[5])
                 add_pad(row, refdes, number, pad_net.get((cid, number)), place, turn, under)
@@ -733,7 +793,9 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
     for row in by_kind.get("VIA", []):
         at = (row[5] * MIL, row[6] * MIL)
         hole, size = row[7] * MIL, row[8] * MIL
-        pads.append(Pad("via", "", row[3] or None, spans.get(row[4]), Shape((at,), size / 2), at, hole, via=True))
+        on = spans.get(row[4])
+        pads.append(Pad("via", "", row[3] or None, on, Shape((at,), size / 2), at, hole, via=True, openings=(*openings(row[10:12], solder[3:5], sides=[
+            side for side in (TOP, BOTTOM) if on is None or index[side] in on]), None, None), lands=hidden(row[12:])))
         holes.append((at, hole, "via"))
 
     segments: list[Segment] = []
@@ -766,7 +828,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
     for row in by_kind.get("POLY", []):
         points, closed = _path(row[6])
         if row[4] == OUTLINE and len(points) >= 2:
-            edge.append(points + points[:1] if closed else points)
+            edge.append(_line(row[6]))
         elif row[4] in SIDE_LAYERS and len(points) >= 2:
             strokes.append((SIDE_LAYERS[row[4]], Shape(_mm(points + points[:1] if closed else points), row[5] * MIL / 2),
                             f"board {SIDE_LAYERS[row[4]]} line #{row[1]}"))
@@ -777,7 +839,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
             _, hx, hy, r = paths_of(row)[0][:4]
             holes.append(((hx * MIL, hy * MIL), 2 * r * MIL, "board"))
         elif row[4] == MULTI and paths_of(row):  # a cut-out of the board
-            cut.append(_mm(_path(paths_of(row)[0])[0]))
+            cut.append(tuple(_line(paths_of(row)[0])[:-1]))
         ring = _path(paths_of(row)[0])[0] if row[4] in index and paths_of(row) else []
         if len(ring) >= 3:
             # shortcut: holes cut in a fill (its further paths) are not kept, read them when a board has one
@@ -796,7 +858,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
 
     rings = _rings(edge)
     # shortcut: cut-outs inside the board (the smaller rings) stay in the stats, the Board has one outline
-    outline = _mm(max(rings, key=lambda r: abs(polygon_area(r)))) if rings else ()
+    outline = tuple(max(rings, key=lambda r: abs(polygon_area(r)))) if rings else ()
 
     pours = []
     poured = Counter(row[2] for row in by_kind.get("POURED", []))
@@ -830,8 +892,8 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
                  lines_off_copper=off_copper, pad_shapes_as_rectangle=unknown, nets=len(net_rows),
                  via_marks_not_drilled=0, copper_shapes=drawn_copper, drc_done=False, design_errors=0,
                  pour_fills_not_read=sum(poured.values()), source="EasyEDA Pro",
-                 footprint_copper=drawn_in_footprints,
-                 cutouts=cut + [_mm(r) for r in sorted(rings, key=lambda r: abs(polygon_area(r)))[:-1]])
+                 footprint_copper=drawn_in_footprints, figures=drawings, bare=bare,
+                 cutouts=cut + [tuple(r) for r in sorted(rings, key=lambda r: abs(polygon_area(r)))[:-1]])
     return Board(
         path=given, source_sha256=project.sha256, outline=outline, layers=layers, layer_names=layer_names,
         pads=pads, segments=segments, turns=[], pours=pours, texts=texts, strokes=strokes, holes=holes,

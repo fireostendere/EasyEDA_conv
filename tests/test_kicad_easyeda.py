@@ -3,7 +3,9 @@ keep-out inside a footprint. `importer.epro2` is what EasyEDA Pro 4.1.128's own 
 `mini.xml` what KiCad 10 says of the nets, so neither program is needed here."""
 
 import json
+import math
 import re
+import subprocess
 import zipfile
 from collections import Counter
 from dataclasses import replace
@@ -11,14 +13,15 @@ from pathlib import Path
 
 import pytest
 
-from easyeda_conv import easyeda_pro, kicad_easyeda
+from easyeda_conv import easyeda_pro, figures, kicad_easyeda
 from easyeda_conv.board_reader import Pad
+from easyeda_conv.cli import main
 from easyeda_conv.easyeda_editor import _bare_pours, _open_pads
-from easyeda_conv.geom import CUT, Shape, box_of, keyholed, merged, opened, polygon_area, signed_area
+from easyeda_conv.geom import CUT, Shape, box_of, keyholed, merged, polygon_area, signed_area, solid
 from easyeda_conv.kicad_board import read_board
-from easyeda_conv.kicad_easyeda import (KEY, TWIN, Copies, Mended, _pack, _records, _text, as_on_sheets, bridges, contents, convert, main,
-                                   read_source, touching)
-from easyeda_conv.sexpr import parse
+from easyeda_conv.kicad_easyeda import (KEY, TWIN, Copies, Mended, _pack, _records, _text, as_on_sheets, board_off, bridges, contents, convert,
+                                        read_source, touching)
+from easyeda_conv.sexpr import _one, parse
 from easyeda_conv.xml_load import parse_xml
 
 MINI = Path(__file__).parent / "fixtures" / "kicad_easyeda"
@@ -50,7 +53,7 @@ def test_board_is_read_where_kicad_has_it():
     gate = pads["U1", "1"]  # its hole lies on the part, its land 0.4 below the hole
     assert gate.at == pytest.approx((110, -120)) and gate.hole == 0.8
     assert gate.shape.box == pytest.approx((109.2, -121.6, 110.8, -119.2))
-    assert [len(ring) for ring in b.stats["cutouts"]] == [4, 48]
+    assert [len(ring) > 40 for ring in b.stats["cutouts"]] == [False, True]
     assert sorted((size, owner) for _, size, owner in b.holes) == [(0.3, "via"), (0.8, "U1"), (0.8, "U1"), (3.0, "H1")]
     assert sum(s.length for s in b.segments if s.arc) == pytest.approx(3.1416, abs=1e-3)
     assert [(on, area.box) for on, area in b.keepouts] == [(None, (125, -107, 131, -101))]
@@ -101,7 +104,12 @@ def test_project_holds_kicads_nets(tools, tmp_path):
 
 def test_both_sides_of_a_part_agree(tools, tmp_path):
     """What the editor's DRC compares: an attribute one side lacks, or a stale Channel ID, is its "Netlist Error"."""
-    out = tmp_path / "mini.epro2"
+    out, records = tmp_path / "mini.epro2", _records(tools["stream"])
+    page = next(i for i, (_, f) in enumerate(records) if f.get("docType") == "SCH_PAGE")
+    at = next(i for i, (_, f) in enumerate(records) if i > page and f.get("key") == "Designator" and f["value"] == "U1")
+    for n, key in enumerate(("Made  by", "Made by")):  # the editor keeps one of two records with one id
+        records.insert(at, [{**records[at + n][0], "id": f"extra{n}"}, {**records[at + n][1], "key": key}])
+    tools["stream"] = _text(records)
     convert(BOARD, out, "", kicad_cli="kicad-cli")
     with zipfile.ZipFile(out) as archive:
         records = _records(archive.read("mini.epru").decode())
@@ -120,8 +128,10 @@ def test_both_sides_of_a_part_agree(tools, tmp_path):
             if fields["key"] == "Designator" and fields["value"] and not fields["value"].startswith("#"):
                 own[fields["parentId"]]["at"] = numbered.get((kind, order, fields["parentId"]), "")
                 sides[kind][fields["value"]] = own[fields["parentId"]]
+    ids = Counter((sum(h["type"] == "DOCHEAD" for h, _ in records[:i + 1]), h["id"]) for i, (h, _) in enumerate(records) if h["type"] == "ATTR")
+    assert max(ids.values()) == 1
     board, sheets = sides["PCB"], sides["SCH_PAGE"]
-    assert board["H1"]["Convert to PCB"] == "no" and board.keys() - sheets.keys() == {"H1"}  # no sheet has it
+    assert {"Made  by", "Made by"} <= board["U1"].keys() and board["H1"]["Convert to PCB"] == "no" and board.keys() - sheets.keys() == {"H1"}  # no sheet has it
     for ref, mine in sheets.items():
         assert board[ref]["Channel ID"] == mine["at"]
         same = board[ref].keys() | mine.keys() - {"Symbol"}
@@ -171,7 +181,7 @@ def test_one_piece_bridges_the_nets_of_an_antenna():
     pads = [Pad("AE1", n, net, frozenset({0}), Shape(((x, 0.0),), radius=0.3), (x, 0.0))
             for n, net, x in (("1", "RF", 2.0), ("2", "GND", 0.0))]
     drawn = [line((0, 4), (20, 4)), line((0, 0), (0, 4)), line((2, 0), (2, 4)), line((20, 4), (20, 8))]
-    board = replace(read_board(BOARD), pads=pads, stats={"footprint_copper": [("AE1", *d) for d in drawn]})
+    board = replace(read_board(BOARD), pads=pads, stats={"footprint_copper": [("AE1", *d) for d in drawn], "arcs": {}})
     areas, parts = touching(board)
     assert parts == {"AE1"} and [nets for _, _, nets in areas] == [["GND", "RF"], ["GND"], ["RF"], ["GND"]]
 
@@ -268,6 +278,24 @@ def test_corner_of_a_pad_is_a_percentage():
     assert (min(flat), max(flat)) == pytest.approx((-15, 15))
 
 
+def test_a_folder_project_takes_its_own_folder(tools, tmp_path, monkeypatch):
+    def finish(editor, draft, title, classes, pins, kind):
+        made = tmp_path / ".made" / f"{title}.eprj3"
+        (made.parent / "pcb").mkdir(parents=True)
+        with zipfile.ZipFile(draft) as z:
+            (made.parent / "pcb" / "x.epcb2").write_text(z.read(next(n for n in z.namelist() if n.endswith(".epru"))).decode())
+        made.write_text('{"config": {}}')
+        return made, {"open_pads": [], "open_nets": []}
+    monkeypatch.setattr(kicad_easyeda.easyeda_editor, "finish", finish)
+    out = tmp_path / "new" / "board.eprj3"
+    convert(BOARD, out, "", title="mini", kicad_cli="kicad-cli")
+    assert sorted(p.name for p in out.parent.iterdir()) == ["board.eprj3", "pcb"] and sorted(p.name for p in tmp_path.iterdir()) == ["new"]
+    with pytest.raises(ValueError, match="is not empty"):
+        convert(BOARD, out, "", kicad_cli="kicad-cli")
+    with pytest.raises(ValueError, match="must end in"):
+        convert(BOARD, tmp_path / "x.zip", "", kicad_cli="kicad-cli")
+
+
 def test_command_says_what_is_missing(tmp_path, capsys):
     board = tmp_path / "alone.kicad_pcb"
     board.write_bytes(BOARD.read_bytes())
@@ -289,7 +317,10 @@ def test_outline_of_shapes_that_overlap():
     pair = keyholed(square(0, 0, 9), [square(1, 1, 2), square(5, 1, 2)])  # two in a row, corners at one height
     assert polygon_area(pair) == pytest.approx(81 - 8, abs=5 * CUT) and len({*pair}) == len(pair)
     slit = [(4, 3), (4, 4), (0, 4), (0, 0), (4, 0), (4, 3), (3, 3), (3, 1), (1, 1), (1, 3), (3, 3)]  # as KiCad keeps it
-    assert polygon_area(opened(slit)) == pytest.approx(12 - CUT) and opened(square(0, 0, 2)) == square(0, 0, 2)
+    (whole,) = solid(slit)
+    assert polygon_area(whole) == pytest.approx(12 - CUT) and solid(square(0, 0, 2)) == [square(0, 0, 2)]
+    assert sum(map(polygon_area, solid([(0, 0), (6, 0), (6, 1), (3, 1), (3, -3), (4, -3), (4, 2), (0, 2)]))) == pytest.approx(13)  # crosses itself
+    assert len(solid([(0, 0), (2, 2), (2, 0), (0, 2)])) == 2
 
 
 PAD = '(pad "9" smd custom (at 0 0) (size 0.2 0.2) (layers "F.Cu") (options (anchor rect)) (primitives {}) (uuid "0"))'
@@ -338,6 +369,153 @@ def test_what_the_importer_moved_is_drawn_anew(tools, tmp_path):
     assert drawn and len(drawn) == len({*drawn})  # the editor keeps one of two records with one id
 
 
+def test_an_area_of_copper_in_a_footprint_is_not_its_outline():
+    area, board = Shape(((0, 0), (2, 0), (2, 1)), filled=True), read_board(BOARD)
+    here, there = (replace(board, stats={**board.stats, "footprint_copper": [("U1", 0, s)]})
+                   for s in (area, Shape((*area.points, area.points[0]))))
+    assert board_off(here, there).keys() == {"copper in footprints"} and not board_off(here, here)
+
+
+def test_kicad_leaves_nothing_in_the_folder_of_the_source(tmp_path, monkeypatch):
+    def run(cli, *args):
+        Path(args[args.index("-o") + 1]).write_text("<export/>")
+        Path(args[-1]).with_suffix(".kicad_prl").write_text("windows")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(kicad_easyeda.kicad_program, "run", run)
+    (tmp_path / "mine.kicad_prl").write_text("the user's own")
+    for name in ("a", "mine"):
+        assert kicad_easyeda.netlist(tmp_path / f"{name}.kicad_sch", "kicad-cli").tag == "export"
+    assert [p.name for p in tmp_path.iterdir()] == ["mine.kicad_prl"]
+
+
+def test_round_corners_show_on_an_area_as_large_as_the_board():
+    board = read_board(BOARD)
+    here, there = (replace(board, stats={**board.stats, "figures": [figures.Figure("F.Mask", figures.rounded(96, 63, r), filled=True)]}) for r in (0.125, 0))
+    assert board_off(here, there).keys() == {kicad_easyeda.FIGURES}
+
+
+def test_openings_and_figures_are_kicads(tools, tmp_path):
+    """The recorded importer knows nothing of all this, so what comes back was drawn here."""
+    text = BOARD.read_text()
+    land = '(pad "2" thru_hole circle (at 3 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")'
+    hole = '(pad "" np_thru_hole circle (at 0 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")'
+    pen = '(stroke (width {}) (type solid))'
+    drawn = f"""(fp_poly (pts (xy 4 4) (xy 6 4) (xy 6 5)) {pen.format(0)} (fill yes) (layer "F.Mask") (uuid "1"))
+      (fp_arc (start 4 6) (mid 5 7) (end 6 6) {pen.format(0.2)} (layer "F.SilkS") (uuid "2"))
+      (pad "" smd roundrect (at 5 9 45) (size 1 2) (layers "B.Paste") (roundrect_rratio 0.25) (uuid "3"))"""
+    new = re.sub(r'(\(size 1 1\.2\) \(layers "F\.Cu" "F\.Paste" "F\.Mask"\))', r"\1 (solder_paste_margin_ratio -0.1)", text)
+    new = new.replace(land, f"{drawn} {land} (solder_mask_margin 0.2)").replace(hole, f"{hole} (solder_mask_margin 0.3)")
+    new = new.replace("(pad_to_mask_clearance 0)", "(pad_to_mask_clearance 0.05)").replace(' (via (at', f""" (gr_circle (center 103 103) (end 103 104)
+      {pen.format(0.1)} (fill yes) (layer "B.SilkS") (uuid "4"))
+     (segment (start 102 128) (end 102.000002 128) (width 0.4) (layer "B.Cu") (net 1) (uuid "5"))
+     (segment (start 109 110.000001) (end 109 110) (width 0.2) (layer "F.Cu") (net 2) (uuid "6"))
+     (via (at""", 1)
+    records = _records(tools["stream"])
+    for head, fields in records:
+        if head["type"] == "PAD" and not fields["plated"]:
+            fields["defaultPad"].update(width=20, height=20)  # a land smaller than the hole: EasyEDA opens the mask about the land
+    tools["stream"] = _text(records)
+    report = convert(changed_board(tmp_path, (text, new)), tmp_path / "out.epro2", "", kicad_cli="kicad-cli")
+    b = easyeda_pro.read_board(tmp_path / "out.epro2")
+    openings = {(p.owner, p.number): p.openings for p in b.pads}
+    mm = lambda v: pytest.approx(v, abs=1e-5)  # noqa: E731
+    assert openings["U1", "2"] == (mm(0.2), mm(0.2), None, None)
+    assert openings["U1", "1"][0] == mm(0.05) and openings["via", ""] == (None,) * 4  # KiCad 8 covers vias unless told
+    assert openings["R1", "1"] == (mm(0.05), None, None, None)  # narrower one way than the other: the stencil's opening is a figure
+    assert b.stats["bare"] == [("H1", pytest.approx((128, -104)), mm(0.3), mm(0.3))]
+    figures = Counter((f.layer, f.filled, f.of and f.of[0]) for f in b.stats["figures"])
+    assert figures == {("F.Mask", True, "U1"): 1, ("F.SilkS", False, "U1"): 1, ("B.Paste", True, "U1"): 1, ("B.SilkS", True, None): 1, ("B.SilkS", False, None): 1,
+                       **{("F.Paste", True, f"R{i}"): 2 for i in (1, 2, 3)}}
+    assert [round(s.length, 4) for s in b.segments if round(s.width, 3) == 0.4] == [0.01]  # a dot of copper no other covers
+    assert "tracks shorter than 0.005 mm under the end of another one, left out" in report["changed"]
+
+
+def test_pads_easyeda_does_not_have_are_drawn(tmp_path):
+    """A pad on all layers without a hole, one with paste over its hole, one open on the other side of the board."""
+    line = '(stroke (width {}) (type solid)) (fill {}) (layer "{}"))'
+    (tmp_path / "b.kicad_pcb").write_text(f"""(kicad_pcb (version 20241229)
+      (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+      (gr_arc (start 1 1) (mid 2 2) (end 3 1) {line.format(0, 'no', 'F.Cu')}
+      (gr_circle (center 5 5) (end 6 5) {line.format(0.2, 'yes', 'B.Cu')}
+      (footprint "a:b" (layer "F.Cu") (at 10 10) (property "Reference" "J1" (at 0 0) (layer "F.SilkS"))
+        (fp_line (start 0 5) (end 2 5) {line.format(0, 'no', 'F.SilkS')}
+        (fp_circle (center 20 0) (end 22 0) {line.format(0.5, 'no', 'F.Cu')}
+        (pad "1" smd rect (at 0 0) (size 2 1) (layers "*.Cu" "*.Mask" "F.Paste") (net "A")
+          (padstack (mode front_inner_back) (layer "Inner" (shape circle) (size 1 1)) (layer "B.Cu" (shape rect) (size 3 1))))
+        (pad "2" thru_hole circle (at 5 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask" "F.Paste" "F.SilkS") (net "B")
+          (padstack (mode front_inner_back) (layer "Inner" (shape circle) (size 0.7 0.7)) (layer "B.Cu" (shape circle) (size 1.6 1.6))))
+        (pad "3" smd rect (at 8 0) (size 1 1) (layers "B.Cu" "*.Mask") (net "C"))
+        (pad "4" smd rect (at 20 2) (size 1 1) (layers "F.Cu" "F.Mask" "F.SilkS") (solder_mask_margin -0.1) (net "D")))
+      (target plus (at 86 13) (size 5) (width 0.1) (layer "Edge.Cuts")))""")
+    source = read_source(tmp_path / "b.kicad_pcb", "", tmp_path, alone=True)
+    b = source.sent
+    assert sorted((p.number, *p.layers, round(p.shape.box[2] - p.shape.box[0], 3)) for p in b.pads if p.part and p.layers) == [
+        ("1", 0, 2), ("1", 3, 3), ("3", 3, 1), ("4", 0, 1)]
+    assert [p.lands for p in b.pads if p.part and p.hole] == [{1: None, 2: None}]  # a land no larger than the hole is none
+    copper = sorted((*p.layers, p.net or "", round(polygon_area(p.shape.points), 2)) for p in b.pads if p.copper)
+    ring = pytest.approx(math.pi * 2 * 0.5 + math.pi * 0.25 ** 2, abs=0.01)  # half a ring, its round ends beyond the middle
+    assert copper == [(0, "D", ring), (0, "D", ring), (1, "A", 0.78), (2, "A", 0.78), (3, "", 3.8)]
+    assert {(p.number, p.openings) for p in b.pads if p.part} == {("1", (0, None, 0, None)), ("1", (None, 0, None, None)), ("2", (0, 0, None, None)),
+                                                                  ("3", (None, 0, None, None)), ("4", (-0.1, None, None, None))}
+    drawn = sorted((f.layer, round(polygon_area(f.ring()), 2), f.width) for f in b.stats["figures"])
+    assert drawn == [("F.Mask", 1, 0), ("F.Paste", 2.01, 0), ("F.SilkS", 0, 0.1), ("F.SilkS", 1, 0)]
+    assert [(s.arc, s.width) for s in b.segments] == [(True, 0.1)] * len(b.segments) and sum(s.length for s in b.segments) == pytest.approx(math.pi)
+    pads = [row for row in _one(parse(Copies(source).files["b.kicad_pcb"]), "footprint") if row[0] == "pad" and row[1] == "1"]
+    assert [next(row for row in pad if row[0] == "layers")[1:] for pad in pads] == [["F.Cu", "F.Mask", "F.Paste"], ["B.Cu", "B.Mask"]]
+    said = " ".join(f"{n} x {what}" for what, n in source.changed.items())
+    assert "1 x pads drawn on the silkscreen, too" in said and "1 x alignment targets, left out" in said
+
+
+def test_an_outline_keeps_its_arcs(tmp_path):
+    edge = '(stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))'
+    figures_ = f"""(gr_line (start 1 0) (end 9 0) {edge} (gr_arc (start 10 1) (mid 9.707107 0.292893) (end 9 0) {edge}
+      (gr_line (start 10 1) (end 10 6) {edge} (gr_line (start 10 6) (end 0 6) {edge} (gr_line (start 0 1) (end 0 6) {edge}
+      (gr_arc (start 0 1) (mid 0.292893 0.292893) (end 1 0) {edge} (gr_circle (center 5 3) (end 6 3) {edge}
+      (gr_poly (pts (arc (start 3 3) (mid 2 3) (end 3 3))) (stroke (width 0) (type solid)) (fill yes) (layer "F.SilkS"))"""
+    (tmp_path / "b.kicad_pcb").write_text(f'(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (31 "B.Cu" signal)) {figures_})')
+    b = read_board(tmp_path / "b.kicad_pcb")
+    runs = figures.along(b.outline, b.stats["arcs"])
+    assert sorted(round(abs(turn)) for *_, turn in runs) == [0, 0, 0, 0, 90, 90] and len({turn > 0 for *_, turn in runs if turn}) == 1
+    assert figures.path_of(figures.along(b.stats["cutouts"][0], b.stats["arcs"]))[0] == "CIRCLE"
+    assert b.stats["figures"][0].whole_circle == pytest.approx((2.5, -3, 0.5))
+
+
+def test_sections_of_a_part_get_one_symbol():
+    """KiCad's import of Altium gives each section the symbol its sheet holds; the editor makes several parts of them."""
+    def symbol(name):
+        own = [[{"type": kind, "id": ident}, fields] for section in "12" for kind, ident, fields in (
+            ("PART", section, {"title": section}), ("PIN", f"p{section}", {"partId": section, "x": name}),
+            ("ATTR", f"n{section}", {"partId": section, "parentId": f"p{section}", "key": "Pin Number", "value": name + section}))]
+        return "SYMBOL", name, [[{"type": "DOCHEAD"}, {"uuid": name}], *own]
+
+    page = [[{"type": "COMPONENT", "id": f"c{section}"}, {"partId": section}] for section in "12"]
+    page += [[{"type": "ATTR", "id": f"{key}{section}"}, {"parentId": f"c{section}", "key": key, "value": value}]
+             for section, own in (("1", "a"), ("2", "b")) for key, value in (("Designator", "U1"), ("Symbol", own))]
+    project = Mended.__new__(Mended)
+    project.docs = [symbol("a"), symbol("b"), ("SCH_PAGE", "s", page)]
+    project.one_symbol()
+    (one,) = {f["value"] for h, f in page if f.get("key") == "Symbol"}
+    made = dict(project.of("SYMBOL"))[one]
+    assert made[0][1] == {"uuid": one} and [h["id"] for h, _ in made if h["type"] == "PART"] == ["1", "2"]
+    pins = {h["id"]: f["x"] for h, f in made if h["type"] == "PIN"}
+    assert [(pins[f["parentId"]], f["value"]) for h, f in made if h["type"] == "ATTR"] == [("a", "a1"), ("b", "b2")]
+
+
+def test_only_the_corners_kicad_cuts_are_cut(tmp_path):
+    pad = '(pad "1" smd roundrect (at 0 0 0) (size 2 2) (layers "F.Cu") (roundrect_rratio 0.25) (chamfer_ratio 0.25) (chamfer top_left) (uuid "7"))'
+    board = changed_board(tmp_path, (' (zone (net 1)', f' (footprint "x" (layer "F.Cu") (at 50 50) (property "Reference" "P1") {pad})\n (zone (net 1)'))
+    ring = next(p.shape.points for p in read_board(board).pads if p.owner == "P1")
+    assert polygon_area(ring) == pytest.approx(4 - 0.125 - 3 * 0.25 * (1 - 3.14159 / 4), abs=1e-2)
+    assert min(x + -y for x, y in ring) == pytest.approx(100 - 1.5, abs=1e-3)  # the straight cut is up on the left
+
+
+def test_a_test_build_of_kicad_9_says_how_it_numbers_the_layers(tools, tmp_path):
+    for number, version in ((2, 20241229), (31, 20241030)):
+        board = changed_board(tmp_path, ("(version 20240108)", "(version 20241030)"), ('(31 "B.Cu"', f'({number} "B.Cu"'))
+        assert Copies(read_source(board, "", tmp_path)).files["mini.kicad_pcb"].startswith(f"(kicad_pcb (version {version})")
+
+
 def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path):
     """A one-sided board, as Sprint-Layout makes them: the importer lays the copper of its pads on the top."""
     drilled = '(pad "2" thru_hole circle (at 3 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")'
@@ -350,16 +528,55 @@ def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path):
     assert back.layers == {1} and back.hole == pytest.approx(0.8)
 
 
+def test_a_pad_has_its_own_land_on_each_side(tools, tmp_path):
+    """U1.2 is a rectangle below, which EasyEDA has a shape for; U1.1 is cut at a corner there, which it draws on every layer
+    or on none: that land is copper on the board."""
+    below = lambda land: f'(padstack (mode front_inner_back) (layer "Inner" (shape circle) (size 1.6 1.6)) (layer "B.Cu" {land}))'  # noqa: E731
+    gate, drain = (f'(pad "{n}" thru_hole {rest} (layers "*.Cu" "*.Mask")' for n, rest in (
+        (1, "oval (at 0 0 0) (size 1.6 2.4) (drill 0.8 (offset 0 0.4))"), (2, "circle (at 3 0 0) (size 1.6 1.6) (drill 0.8)")))
+    board = changed_board(tmp_path, (gate, f"{gate} {below('(shape roundrect) (size 2 3) (roundrect_rratio 0) (chamfer_ratio 0.2) (chamfer top_left)')}"),
+                          (drain, f"{drain} {below('(shape rect) (size 2 1.2)')}"))
+    ours = {p.number: p for p in read_board(board).pads if p.owner == "U1"}
+    assert ours["2"].lands[1].box == pytest.approx((112, -120.6, 114, -119.4)) and polygon_area(ours["1"].lands[1].points) == pytest.approx(5.92)
+    report = convert(board, tmp_path / "mini.epro2", "", kicad_cli="kicad-cli")
+    b = easyeda_pro.read_board(tmp_path / "mini.epro2")
+    pads = {p.number: p for p in b.pads if p.owner == "U1"}
+    assert pads["2"].lands[1].box == pytest.approx((112, -120.6, 114, -119.4), abs=1e-5) and pads["2"].layers is None
+    assert pads["1"].layers == {0} and pads["1"].at == pytest.approx((110, -120), abs=1e-5)
+    copper = next(p for p in b.pads if p.copper)
+    assert copper.net == "/b/IN/1" and copper.layers == {1} and copper.shape.box == pytest.approx((109, -121.5, 111, -118.5), abs=1e-5)
+    assert ("B.Mask", True) in {(f.layer, f.filled) for f in b.stats["figures"]}
+    assert any("copper on the board" in line for line in report["changed"])
+
+
+def test_lands_no_track_comes_to_are_left_out(tmp_path):
+    board = changed_board(tmp_path, ('(31 "B.Cu"', '(1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu"'), (' (via (at', """
+     (via (at 125 125) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) (keep_end_layers yes) (net 1) (uuid "1"))
+     (segment (start 125.1 125) (end 127 125) (width 0.2) (layer "In2.Cu") (net 1) (uuid "2"))
+     (segment (start 125 127) (end 125 125.35) (width 0.2) (layer "In1.Cu") (net 1) (uuid "3"))
+     (via (at 128 128) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) (keep_end_layers yes)
+      (zone_layer_connections "In1.Cu") (net 1) (uuid "4"))
+     (via (at 132 128) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) (keep_end_layers yes) (net 1) (uuid "5"))
+     (via (at 132.7 128.1) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) (keep_end_layers yes) (net 1) (uuid "6"))
+     (via (at 135 128) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) (keep_end_layers yes) (net 1) (uuid "7"))
+     (via (at 135 128.8) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (remove_unused_layers yes) (keep_end_layers yes) (net 1) (uuid "8"))
+     (via (at"""))
+    vias = {tuple(round(v) for v in p.at): p.lands for p in read_board(board).pads if p.via}
+    # those at 132 overlap, those at 135 only touch
+    assert vias == {(114, -118): {}, (125, -125): {1: None}, (128, -128): {2: None}, (132, -128): {}, (133, -128): {},
+                    (135, -128): {1: None, 2: None}, (135, -129): {1: None, 2: None}}
+
+
 def test_parts_of_one_name_stay_apart(tools, tmp_path):
     """The importer takes footprints of one name, and parts of one designator, for the first of them."""
     text = BOARD.read_text()
     r3 = text[text.index('(footprint "mini:R"', text.index("(at 120 110 90)")):text.index('(footprint "mini:U"')]
     odd = re.sub(r'(\(pad "1".*?\(size )', r"\g<1>9", r3, count=1, flags=re.S).replace('"R3"', '"R1"')
-    files = Copies(read_source(changed_board(tmp_path, (r3, r3 + odd)), "", tmp_path)).files
+    files = Copies(read_source(changed_board(tmp_path, (r3, r3 + odd + r3.replace('"R3"', '" R2"'))), "", tmp_path)).files
     parts = [row for row in parse(files["mini.kicad_pcb"]) if isinstance(row, list) and row[0] == "footprint"]
-    assert [p[1] for p in parts] == ["mini:R", "mini:R", "mini:R", "mini:R_2", "mini:U", "mini:H"]
+    assert [p[1] for p in parts] == ["mini:R", "mini:R", "mini:R", "mini:R_2", "mini:R", "mini:U", "mini:H"]
     refs = [next(r[2] for r in p if r[0] == "property" and r[1] == "Reference") for p in parts]
-    assert refs[0] == "R1" and refs[3].startswith(KEY)
+    assert refs[0] == "R1" and refs[3].startswith(KEY) and refs[4].startswith(KEY)
     under = '(footprint "x" (layer "B.Cu") (at 5 5 270) (pad "1" smd rect (at 1 -2 270) (size 1 2) (layers "B.Cu")))'
     over = '(footprint "x" (layer "F.Cu") (at 9 9 90) (pad "1" smd rect (at 1 2 90) (size 1 2) (layers "F.Cu")))'
     assert contents(parse(under)) == contents(parse(over))

@@ -5,17 +5,21 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import Counter
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+import shapely
+
 from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
 from .easyeda_pro import _arc, _rings
-from .geom import Point, Shape, keyholed, merged, opened, polygon_area, signed_area, stroke, transform
+from .figures import HAIR, LAYERS, Bows, Figure, Run, bows, circle, line_of, rounded, straight
+from .geom import Point, Shape, box_of, keyholed, merged, point_segment_distance, polygon_area, signed_area, solid, stroke, transform
 from .kicad_11 import as_ten
 from .sexpr import _all, _one, parse
 
 MIL = 0.0254
-CIRCLE = 48  # chords of a drawn circle
+PEN = 0.1  # mm: what KiCad plots a line without a width with
 
 
 def _one_list(node: list[Any], name: str) -> list[Any]:
@@ -35,14 +39,12 @@ def _through(a: Point, m: Point, b: Point) -> float:
     return math.copysign(2 * (math.pi - math.acos(max(-1.0, min(1.0, seen)))), twice)
 
 
-def _bow(a: Point, m: Point, b: Point) -> list[Point]:
-    """The chords of the arc from a through m to b, a whole circle where it ends as it began."""
-    if math.dist(a, b) > 1e-6 or math.dist(a, m) < 1e-6:
-        return _arc(a, b, _through(a, m, b))
-    (x, y), r = ((a[0] + m[0]) / 2, (a[1] + m[1]) / 2), math.dist(a, m) / 2
-    start = math.atan2(a[1] - y, a[0] - x)
-    return [(x + r * math.cos(start + 2 * math.pi * i / CIRCLE), y + r * math.sin(start + 2 * math.pi * i / CIRCLE))
-            for i in range(CIRCLE + 1)]
+def _bow(node: list[Any]) -> tuple[Run, ...]:
+    """An arc through three points, a whole circle where it ends as it began."""
+    a, m, b = (_at(_one(node, k)) for k in ("start", "mid", "end"))
+    if math.dist(a, b) < 1e-6 < math.dist(a, m):
+        return circle(((a[0] + m[0]) / 2, (a[1] + m[1]) / 2), a)
+    return ((a, b, math.degrees(_through(a, m, b))),)
 
 
 def _points(node: list[Any]) -> list[Point]:
@@ -52,35 +54,53 @@ def _points(node: list[Any]) -> list[Point]:
         if item[0] == "xy":
             found.append(_at(item[1:]))
         elif item[0] == "arc":
-            a, m, b = (_at(_one(item, k)) for k in ("start", "mid", "end"))
-            found += _bow(a, m, b)
+            found += line_of(_bow(item))
     return found
+
+
+def _runs(node: list[Any]) -> tuple[tuple[Run, ...], bool]:
+    """A gr_/fp_ figure in its own frame as straight and circular runs, and whether it closes."""
+    kind = str(node[0]).partition("_")[2]
+    if kind == "line":
+        return ((_at(_one(node, "start")), _at(_one(node, "end")), 0.0),), False
+    if kind == "circle":
+        return circle(_at(_one(node, "center")), _at(_one(node, "end"))), True
+    if kind == "arc":
+        return _bow(node), False
+    if kind == "rect":
+        (x0, y0), (x1, y1) = _at(_one(node, "start")), _at(_one(node, "end"))
+        x, y = (x0 + x1) / 2, (y0 + y1) / 2
+        return tuple(((a[0] + x, a[1] + y), (b[0] + x, b[1] + y), turn) for a, b, turn in
+                     rounded(abs(x1 - x0), abs(y1 - y0), float((_one(node, "radius") or [0])[0]))), True
+    if kind == "poly" and any(item[0] == "arc" for item in _one(node, "pts")):
+        found: list[Run] = []
+        for item in _one(node, "pts"):
+            piece = _bow(item) if item[0] == "arc" else ((_at(item[1:]), _at(item[1:]), 0.0),)
+            found += [(found[-1][1] if found else piece[0][0], piece[0][0], 0.0), *piece]
+        return tuple(run for run in (*found, (found[-1][1], found[0][0], 0.0)) if math.dist(run[0], run[1]) > 1e-9), True
+    if kind == "poly":
+        return straight(_points(node), True), True
+    if kind == "curve":
+        (a, b, c, d) = _points(node)
+        return straight([tuple((1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * c[k] + t ** 3 * d[k]
+                               for k in (0, 1)) for t in (i / 24 for i in range(25))], False), False  # type: ignore[misc]
+    return (), False
 
 
 def drawn(node: list[Any]) -> tuple[list[Point], bool]:
     """Points of a gr_/fp_ figure in its own frame, and whether they close."""
-    kind = str(node[0]).partition("_")[2]
-    if kind == "line":
-        return [_at(_one(node, "start")), _at(_one(node, "end"))], False
-    if kind == "rect":
-        (x0, y0), (x1, y1) = _at(_one(node, "start")), _at(_one(node, "end"))
-        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], True
-    if kind == "circle":
-        (x, y), rim = _at(_one(node, "center")), _at(_one(node, "end"))
-        r = math.dist((x, y), rim)
-        return [(x + r * math.cos(2 * math.pi * i / CIRCLE), y + r * math.sin(2 * math.pi * i / CIRCLE))
-                for i in range(CIRCLE)], True
-    if kind == "arc":
-        a, m, b = (_at(_one(node, k)) for k in ("start", "mid", "end"))
-        return _bow(a, m, b), False
-    if kind == "poly":
-        return _points(node), True
-    if kind == "curve":
-        (a, b, c, d) = _points(node)
-        ts = [i / 24 for i in range(25)]
-        return [tuple((1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * c[k] + t ** 3 * d[k]
-                      for k in (0, 1)) for t in ts], False  # type: ignore[misc]
-    return [], False
+    runs, closed = _runs(node)
+    return line_of(runs)[:-1] if closed else line_of(runs), closed
+
+
+def traced(net: str, layer: int, width: float, run: Run, trace: int) -> list[Segment]:
+    """A track along a run, a round one in chords."""
+    a, b, turn = run
+    if not turn:
+        return [Segment(net, layer, width, a, b, trace)]
+    sweep = math.radians(turn)
+    chords, length = _arc(a, b, sweep), math.dist(a, b) / (2 * math.sin(abs(sweep) / 2)) * abs(sweep)
+    return [Segment(net, layer, width, p, q, trace, True, length / (len(chords) - 1)) for p, q in zip(chords, chords[1:])]
 
 
 def _land(pad: list[Any], what: str, holed: set[str]) -> tuple[list[Point], float]:
@@ -103,9 +123,10 @@ def _land(pad: list[Any], what: str, holed: set[str]) -> tuple[list[Point], floa
         corners = [("top_right", 1, 1), ("top_left", -1, 1), ("bottom_left", -1, -1), ("bottom_right", 1, -1)]
         found: list[Point] = []
         for name, sx, sy in corners:
-            c = cut if name in _one(pad, "chamfer") else r
-            ends = [(sx * w / 2, sy * (h / 2 - c)), (sx * (w / 2 - c), sy * h / 2)]
-            found += ends if sx * sy > 0 else ends[::-1]
+            straight_one = name in _one(pad, "chamfer")
+            c = cut if straight_one else r
+            ends = [(sx * w / 2, sy * (h / 2 - c)), (sx * (w / 2 - c), sy * h / 2)][::sx * sy]
+            found += ends if straight_one or not r else _arc(*ends, math.pi / 2)
         return found, 0.0
     if shape == "trapezoid":
         dy, dx = (float(v) / 2 for v in _one(pad, "rect_delta") or (0, 0))
@@ -127,6 +148,26 @@ def _land(pad: list[Any], what: str, holed: set[str]) -> tuple[list[Point], floa
             holed.add(what)
         return keyholed(rings[-1], holes), 0.0
     raise ValueError(f"{what}: a {shape} pad")
+
+
+def lands_left_out(pad: list[Any], copper: list[str]) -> dict[str, float]:
+    """The round lands of a hole without plating, by layer, where KiCad draws them on the screen and in no Gerber file: it
+    leaves out all as soon as one is no larger than the hole."""
+    drill, own = _one(pad, "drill"), {str(n[1]): _one(n, "size")[0] for n in _all(_one_list(pad, "padstack"), "layer")}
+    if pad[2:4] != ["np_thru_hole", "circle"] or not drill or not isinstance(drill[0], float):
+        return {}
+    usual = _one(pad, "size")[0]
+    sizes = {name: usual if name == "F.Cu" else own.get(name, own.get("Inner", usual) if name != "B.Cu" else usual) for name in copper}
+    return {name: size for name, size in sizes.items() if size > drill[0]} if min(sizes.values()) <= drill[0] else {}
+
+
+def _tented(node: list[Any], usual: tuple[bool, ...]) -> tuple[bool, ...]:
+    """Whether the mask covers vias above and below; `usual` where the record does not say."""
+    said = _one(node, "tenting")
+    sides = {str(v[0]): str(v[1]) for v in said if isinstance(v, list)}  # (front no) (back yes), since KiCad 10
+    if sides or not said:
+        return tuple({"yes": True, "no": False}.get(sides.get(side, ""), covered) for side, covered in zip(("front", "back"), usual))
+    return "front" in said, "back" in said
 
 
 def read_board(path: Path) -> Board:
@@ -153,52 +194,157 @@ def read_board(path: Path) -> Board:
         found = {index[n] for n in names if n in index} | ({0, len(copper) - 1} if "F&B.Cu" in names else set())
         return None if len(found) == len(copper) and len(copper) > 1 else frozenset(found)
 
+    setup = _one_list(tree, "setup")
+    drawn_open = str((_one(_one_list(setup, "pcbplotparams"), "viasonmask") or ["no"])[0]) in ("yes", "true")  # before KiCad 9
+    covered = _tented(setup, (not drawn_open,) * 2)
+    swell = float((_one(setup, "pad_to_mask_clearance") or [0.0])[0])
+
+    figures: list[Figure] = []
+    painted = 0  # pads that are drawn on the silkscreen, too, where the mask is open
+    ringed = 0  # holes without plating whose lands KiCad leaves out of its Gerber files
+
+    def said(common: str, nodes: Iterable[list[Any]], *names: str) -> float:
+        return float(next((v[0] for v in (*(_one(n, w) for n in nodes for w in names), _one(setup, common)) if v), 0.0))
+
+    def openings(pad: list[Any], footprint: list[Any], land: list[Point], place: Callable[[Point], Point], of: tuple[str, Point],
+                 layers: frozenset[int] | None, bore: float) -> tuple[float | None, ...]:
+        """What the mask and the stencil leave open of a pad, wider than its land by so much: above, below, above, below.
+        What EasyEDA's pads have no opening for is a figure: one in the stencil that lies over a hole or is not as much wider
+        one way as the other, and one on the side of the board where the pad has no copper. So is a pad on the silkscreen, unless
+        the mask is open there: a factory cuts the silkscreen off."""
+        nonlocal painted
+        nodes, names, (w, h), kind = (pad, footprint), {str(n) for n in _one(pad, "layers")}, _one(pad, "size"), str(pad[3])
+        h = w if kind == "circle" else h
+        simple, bare = kind in ("circle", "rect", "roundrect", "oval") and not _one(pad, "chamfer"), layers == frozenset()
+        if not simple:  # the size may be that of a point the pad is drawn around
+            x0, y0, x1, y1 = box_of(land)
+            w, h = x1 - x0, y1 - y0
+        mask = 0.0 if bare else said("pad_to_mask_clearance", nodes, "solder_mask_margin")
+        ratio = 0.0 if bare else said("pad_to_paste_clearance_ratio", nodes, "solder_paste_margin_ratio", "solder_paste_ratio")
+        paste = 0.0 if bare else said("pad_to_paste_clearance", nodes, "solder_paste_margin")
+        found: list[float | None] = []
+        for i, layer in enumerate(("F.Mask", "B.Mask", "F.Paste", "B.Paste", "F.SilkS", "B.SilkS")):
+            dx, dy = ((mask, mask), (paste + ratio * w, paste + ratio * h), (0.0, 0.0))[i // 2]
+            open_ = bool(names & {layer, f"*{layer[1:]}"}) and min(w + 2 * dx, h + 2 * dy) > 1e-4
+            if i > 3 and open_ and not bare and mask >= 0 and names & {f"{layer[0]}.Mask", "*.Mask"}:
+                painted, open_ = painted + 1, False
+            other_side = not bore and layers is not None and (0, len(copper) - 1)[i % 2] not in layers
+            if not open_ or not other_side and (i < 2 or i < 4 and not bore and (not simple or abs(dx - dy) < 1e-4)):
+                found.append(mask if open_ and i < 2 else paste + ratio * min(w, h) if open_ else None)
+                continue
+            if simple:
+                x, y = w + 2 * dx, h + 2 * dy
+                r = max(0.0, dx) if kind == "rect" else min(x, y) * (float((_one(pad, "roundrect_rratio") or [0.25])[0]) if kind == "roundrect" else 0.5)
+                runs = circle(place((0.0, 0.0)), place((x / 2, 0.0))) if kind == "circle" else tuple((place(a), place(b), turn) for a, b, turn in rounded(x, y, r))
+            else:  # shortcut: one narrower than a land of another shape is as wide as it
+                runs = straight(map(place, land), True)
+            figures.append(Figure(layer, runs, 0.0 if simple else max(0.0, 2 * min(dx, dy)), filled=True, of=of))
+            found.append(None)
+        return tuple(found[:4])
+
+    def drawing(node: list[Any], place: Callable[[Point], Point], of: tuple[str, Point] | None) -> None:
+        """A figure on the silkscreen, in the mask or in the stencil."""
+        names = {str(v) for v in _one(node, "layers") or _one(node, "layer")}
+        on = [n for n in LAYERS.values() if n in names or f"*{n[1:]}" in names]
+        if not on:
+            return
+        runs, closed = _runs({"segment": ["gr_line", *node[1:]], "arc": ["gr_arc", *node[1:]]}.get(str(node[0]), node))
+        filled, width = pen(node, closed)
+        if any(n.endswith(".Cu") for n in names):  # an opening over copper that is drawn
+            width += 2 * said("pad_to_mask_clearance", (node,), "solder_mask_margin")
+        if width > 0 and max((math.dist(runs[0][0], b) for _, b, _ in runs), default=0.0) < 1e-3:  # a dot
+            spot = _at(_one(node, "start") or _one(node, "center") or [0, 0])
+            runs, filled, width = circle(spot, (spot[0] + width / 2, spot[1])), True, 0.0
+        if runs and (filled or width > 0):
+            ways = [tuple((place(a), place(b), turn) for a, b, turn in runs)]
+            if filled and node[0].endswith("_poly"):
+                ring = Figure("", ways[0]).ring()
+                if (plain := solid(ring)) != [ring]:
+                    ways = [straight(one, True) for one in plain]
+            figures.extend(Figure(n, way, 0.0 if filled and width <= HAIR else width, filled, of) for n in on for way in ways)
+
+    def pen(node: list[Any], closed: bool) -> tuple[bool, float]:
+        """Whether a figure is filled, and the width of the pen around it."""
+        width = float((_one(_one_list(node, "stroke"), "width") or _one(node, "width") or [0])[0])
+        filled = closed and str((_one(node, "fill") or ["no"])[0]) in ("yes", "solid")
+        return filled, width if filled or width > 0 else PEN
+
     pads: list[Pad] = []
     holes: list[tuple[Point, float, str]] = []
+    bare: list[tuple[str, Point, float | None, float | None]] = []  # holes without copper: how much wider the mask opens above and below
     segments: list[Segment] = []
     pours: list[Pour] = []
     keepouts: list[tuple[frozenset[int] | None, Shape]] = []
     edges: list[list[Point]] = []
+    arcs: Bows = {}  # of the edge
     parts: list[tuple[str, str]] = []
     footprints: dict[str, tuple[str, bool]] = {}
-    odd: Counter[str] = Counter()
     footprint_copper: list[tuple[str, int, Shape]] = []  # part, copper layer, area
     custom: set[tuple[str, str]] = set()
     holed: set[str] = set()  # kinds of objects, and pads, with an area that has holes
     fills: list[tuple[str, int, tuple[Point, ...]]] = []  # poured copper: net, layer, outline
+    waiting: list[tuple[Pad, set[int]]] = []  # with the layers they have a land on only where something of their net comes to the hole
+    firm: dict[int, set[int]] = {}  # by the id of such a pad, the layers it has a land on whatever comes
+
+    def lands(node: list[Any], pad: Pad, placed: Callable[[list[Any], list[Any]], Shape]) -> None:
+        """The layers on which a drilled pad or a via has a land of its own, or none."""
+        for own in _all(_one_list(node, "padstack"), "layer"):
+            for layer in range(1, len(copper) - 1) if own[1] == "Inner" else [index[str(own[1])]] if own[1] in index else []:
+                if (land := placed(own, _one(own, "offset") or [0.0, 0.0])) != pad.shape:
+                    pad.lands[layer] = land
+        said = lambda name: next(((n[1:] or ["yes"])[0] == "yes" for n in _all(node, name)), False)  # noqa: E731
+        every = set(range(len(copper)) if pad.layers is None else pad.layers)
+        if said("start_end_only"):
+            pad.lands.update(dict.fromkeys(every - {min(every), max(every)}))
+        elif said("remove_unused_layers"):
+            poured = {index[str(n)] for n in _one(node, "zone_layer_connections") if n in index}
+            firm[id(pad)] = {min(every), max(every)} if said("keep_end_layers") else set()
+            waiting.append((pad, every - poured - firm[id(pad)]))
 
     def figure(node: list[Any], place: Any, owner: str) -> None:
         layers = layers_of(node)
         edge = "Edge.Cuts" in _one(node, "layer")
         if not edge and layers == frozenset():
             return
-        points, closed = drawn(node)
-        points = [place(p) for p in points]
-        if len(points) < 2:
+        runs, closed = _runs(node)
+        runs = tuple((place(a), place(b), turn) for a, b, turn in runs)
+        if not runs:
             return
         if edge:
-            edges.append([(x / MIL, y / MIL) for x, y in (points + points[:1] if closed else points)])
+            arcs.update(bows(runs))
+            edges.append(line_of(runs))
             return
-        stroke = _one_list(node, "stroke")
-        width = float((_one(stroke, "width") or _one(node, "width") or [0])[0])
-        solid = closed and str((_one(node, "fill") or ["no"])[0]) in ("yes", "solid")
-        if solid and len(whole := opened(points)) != len(points):
-            points = whole
+        filled, width = pen(node, closed)
+        on = range(len(copper)) if layers is None else sorted(layers)
+        if not filled and owner == "copper shape":
+            for layer in on:
+                for run in runs:
+                    segments.extend(traced(net_of(node), layer, width, run, len(segments)))
+            return
+        if not filled:
+            arcs.update(bows(runs))
+            footprint_copper.extend((owner, layer, Shape(tuple(line_of(runs)), width / 2)) for layer in on)
+            return
+        rings = solid(points := line_of(runs)[:-1], width / 2 if width > HAIR else 0.0)
+        if rings != [points]:
             holed.add("copper shapes" if owner == "copper shape" else "copper in footprints")
-        # what converters of drawings leave around an area is no pen
-        shape = Shape(tuple(points if solid or not closed else points + points[:1]), 0.0 if solid and width <= 0.01 else width / 2, filled=solid)
-        if owner != "copper shape":
-            footprint_copper.extend((owner, layer, shape) for layer in (range(len(copper)) if layers is None else layers))
-            return
-        pads.append(Pad(owner, str(len(pads)), net_of(node) or None, layers, shape, shape.centre(), copper=True))
+        for shape in (Shape(tuple(ring), filled=True) for ring in rings):
+            if owner != "copper shape":
+                footprint_copper.extend((owner, layer, shape) for layer in on)
+                continue
+            pads.append(Pad(owner, str(len(pads)), net_of(node) or None, layers, shape, shape.centre(), copper=True))
 
-    def zone(node: list[Any]) -> None:
+    def zone(node: list[Any], of: tuple[str, Point] | None = None) -> None:
         layers, ban = layers_of(node), _one_list(node, "keepout")
+        for piece in _all(node, "filled_polygon"):  # an area with a hatch or a gap of its own on the silkscreen or in the mask
+            name = str((_one(piece, "layer") or _one(node, "layer") or [""])[0])
+            if name in LAYERS.values() and len(ring := _points(piece)) > 2:
+                figures.append(Figure(name, straight(ring, True), filled=True, of=of))
         for piece in _all(node, "filled_polygon"):
             on = layers_of(piece) if _one(piece, "layer") else layers
             fills.extend((net_of(node), layer, tuple(_points(piece))) for layer in on or ())
         rings = [r for r in map(_points, _all(node, "polygon")) if len(r) > 2]
-        for ring in [keyholed(rings[0], rings[1:]) if len(rings) > 1 else opened(rings[0])] if rings else ():  # the others are holes
+        for ring in ([keyholed(rings[0], rings[1:])] if len(rings) > 1 else solid(rings[0])) if rings else ():  # the others are holes
             if len(ring) != len(rings[0]):
                 holed.add("keep-outs" if ban else "pours")
             if ban:
@@ -245,58 +391,95 @@ def read_board(path: Path) -> Board:
                 custom.add((refdes, str(pad[1])))
             if not bore:  # a pad without a hole is where its copper is
                 spot, shift = transform((shift[0], -shift[1]), at=spot, angle=angle), [0.0, 0.0]
-            if pad[2] == "np_thru_hole" and max(_one(pad, "size")) <= max(sizes) + 1e-4:
-                continue  # a hole without copper
-            if layers == frozenset():
-                if pad[2] == "np_thru_hole":
-                    continue  # its size is the opening in the mask
-                if not bore:
-                    odd["pads without copper (paste or mask only)"] += 1
-                    continue
+            if pad[2] == "np_thru_hole" and (layers == frozenset() or max(_one(pad, "size")) <= max(sizes) + 1e-4):
+                # a hole without copper; its size is the opening in the mask
+                wider = (min(_one(pad, "size")) - bore) / 2 + said("pad_to_mask_clearance", (pad, node), "solder_mask_margin")
+                bare.append((refdes, spot, *(wider if {f"{side}.Mask", "*.Mask"} & {str(n) for n in _one(pad, "layers")} else None for side in "FB")))
+                continue
+            if bore and layers is not None and len(layers & {0, len(copper) - 1}) != 1:  # else a hole with a land on one side of the board
                 layers = None
-            if bore and layers and len(layers & {0, len(copper) - 1}) != 1:  # else a hole with a land on one side of the board
-                layers = None
-            points = [transform(p, at=spot, angle=angle) for p in ((a + shift[0], b - shift[1]) for a, b in land)]
+            wider = openings(pad, node, land, lambda p, spot=spot, angle=angle, shift=shift: transform(  # type: ignore[misc]
+                (p[0] + shift[0], p[1] - shift[1]), at=spot, angle=angle), (refdes, at), layers, bore)
+            if layers == frozenset():  # an opening of the mask or the stencil alone
+                continue
+
+            def placed(land: tuple[list[Point], float], shift: list[Any], spot: Point = spot, angle: float = angle) -> Shape:
+                return Shape(tuple(transform((a + shift[0], b - shift[1]), at=spot, angle=angle) for a, b in land[0]), land[1], filled=not land[1])
+
             number = str(int(pad[1])) if isinstance(pad[1], float) else str(pad[1])
-            pads.append(Pad(refdes, number, net_of(pad) or None, layers,
-                            Shape(tuple(points), radius, filled=not radius), spot, bore, angle=angle))
+            pads.append(Pad(refdes, number, net_of(pad) or None, layers, placed((land, radius), shift), spot, bore, angle=angle, openings=wider))
+            if layers is None:
+                ringed += pad[2] == "np_thru_hole" and bool(lands_left_out(pad, copper))
+                lands(pad, pads[-1], lambda own, shift, pad=pad, what=what, placed=placed: placed(
+                    _land([*pad[:3], *_one(own, "shape"), *own[2:]], what, holed), shift))
         for item in _all(node, "fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve"):
             figure(item, place, refdes)
+            drawing(item, place, (refdes, at))
         for item in _all(node, "zone"):
-            zone(item)
+            zone(item, (refdes, at))
     for item in _all(tree, "gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly", "gr_curve"):
         figure(item, lambda p: p, "copper shape")
+        drawing(item, lambda p: p, None)
     for item in _all(tree, "segment", "arc"):
+        drawing(item, lambda p: p, None)
         if _one(item, "layer")[0] not in index:
             continue  # KiCad does not make this copper either
-        a, b, layer, width = _at(_one(item, "start")), _at(_one(item, "end")), index[_one(item, "layer")[0]], _one(item, "width")[0]
-        if item[0] == "segment":
-            segments.append(Segment(net_of(item), layer, width, a, b, len(segments)))
-            continue
-        sweep = _through(a, _at(_one(item, "mid")), b)
-        chords, trace = _arc(a, b, sweep), len(segments)
-        length = math.dist(a, b) / (2 * math.sin(abs(sweep) / 2)) * abs(sweep) if sweep else math.dist(a, b)
-        segments += [Segment(net_of(item), layer, width, p, q, trace, True, length / (len(chords) - 1))
-                     for p, q in zip(chords, chords[1:])]
+        for run in _bow(item) if item[0] == "arc" else ((_at(_one(item, "start")), _at(_one(item, "end")), 0.0),):
+            segments += traced(net_of(item), index[_one(item, "layer")[0]], _one(item, "width")[0], run, len(segments))
     for item in _all(tree, "via"):
         at, size, bore = _at(_one(item, "at")), _one(item, "size")[0], _one(item, "drill")[0]
         ends = {index[n] for n in _one(item, "layers") if n in index}
         through = ends == {0, len(copper) - 1}
         pads.append(Pad("via", "", net_of(item) or None, None if through else frozenset(range(min(ends), max(ends) + 1)),
-                        Shape((at,), size / 2), at, bore, via=True))
+                        Shape((at,), size / 2), at, bore, via=True,
+                        openings=(*(None if shut or not through and end not in ends else swell
+                                    for shut, end in zip(_tented(item, covered), (0, len(copper) - 1))), None, None)))
+        lands(item, pads[-1], lambda own, _, at=at: Shape((at,), _one(own, "size")[0] / 2))
         holes.append((at, bore, "via"))
     for item in _all(tree, "zone"):
         zone(item)
+    if waiting:
+        tree_of = shapely.STRtree(shapely.linestrings([(s.a, s.b) for s in segments]))
+        widest = max((s.width for s in segments), default=0.0)
+        drilled = [p for p in pads if p.hole]
+        lands_of = shapely.STRtree([shapely.box(*p.shape.box) for p in drilled])
 
-    rings = [[(x * MIL, y * MIL) for x, y in ring] for ring in _rings(edges)]
-    rings.sort(key=lambda r: abs(polygon_area(r)))
+        def copper_of(pad: Pad) -> tuple[set[int], list[tuple[Shape, set[int]]]]:
+            every = set(range(len(copper)) if pad.layers is None else pad.layers)
+            return every, [(pad.shape, firm.get(id(pad), every)), (Shape((pad.at,), pad.hole / 2), every)]
+
+        for pad, sides in waiting:
+            near = (segments[i] for i in tree_of.query(shapely.Point(pad.at), "dwithin", (pad.hole + widest) / 2))
+            used = {s.layer for s in near if s.net == (pad.net or "") and point_segment_distance(pad.at, s.a, s.b) <= (pad.hole + s.width) / 2}
+            every, mine = copper_of(pad)
+            for other in (drilled[i] for i in lands_of.query(shapely.box(*pad.shape.box))):
+                # to KiCad two holes whose copper overlaps on one layer are joined on all they share; that it touches is not enough
+                if other is not pad and (other.net or "") == (pad.net or ""):
+                    shared, theirs = copper_of(other)
+                    if any(every & shared & a & b and shapely.dwithin(one.bone, two.bone, max(one.radius + two.radius - 1e-6, 0.0))
+                           for one, a in mine for two, b in theirs):
+                        used |= every & shared
+            pad.lands.update(dict.fromkeys(sides - used))
+
+    def seen(land: Shape | None, bore: float) -> Shape | None:
+        """A land without size is none, and so is one that goes with the hole."""
+        across = (land.box[2] - land.box[0], land.box[3] - land.box[1]) if land else (0.0, 0.0)
+        return land if min(across) > 1e-4 and max(across) > bore + 1e-4 else None
+
+    pads = [p.with_lands({i: seen(p.land_on(i), p.hole) for i in range(len(copper))}) if p.hole and p.lands and p.part else p for p in pads]
+
+    rings = sorted(_rings(edges), key=lambda r: abs(polygon_area(r)))
     outline = tuple(rings.pop()) if rings else ()
     return Board(path=path, source_sha256=hashlib.sha256(data).hexdigest(), outline=outline, layers=list(range(len(copper))),
                  layer_names=dict(enumerate(copper)), pads=pads, segments=segments, turns=[], pours=pours, texts=[], strokes=[],
                  holes=holes, ratlines=0, ratline_ends=[], clearances={}, silk_clearance=None, class_clearance=None,
-                 stats={"odd": odd, "source": "KiCad", "footprint_copper": footprint_copper, "custom": custom, "fills": fills, "holed": holed,
-                                        "cutouts": rings,
-                                        "bottom_components": sum(under for _, under in footprints.values()),
-                                        "arc_segments_as_chords": sum(s.arc for s in segments), "outline_arcs_as_chords": 0,
-                                        "pad_shapes_as_rectangle": Counter()}, parts=parts, footprints=footprints,
+                 stats={"source": "KiCad", "figures": figures, "footprint_copper": footprint_copper, "custom": custom,
+                        "bare": bare, "fills": fills, "holed": holed, "cutouts": rings, "arcs": arcs, "painted": painted, "ringed": ringed,
+                        "targets": len(list(_all(tree, "target"))),
+                        # what a pad and a via have that say nothing of their openings
+                        "openings": (swell, float((_one(setup, "pad_to_paste_clearance") or [0.0])[0]),
+                                     *(None if shut else swell for shut in covered)),
+                        "bottom_components": sum(under for _, under in footprints.values()),
+                        "arc_segments_as_chords": sum(s.arc for s in segments), "outline_arcs_as_chords": 0,
+                        "pad_shapes_as_rectangle": Counter()}, parts=parts, footprints=footprints,
                  keepouts=keepouts)

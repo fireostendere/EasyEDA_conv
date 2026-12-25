@@ -494,7 +494,7 @@ class Sheets:
     # ---- a page
 
     def page(self, index: int, page: Page, clusters: list[Cluster], ground: dict[str, Any]) -> str:
-        spot, attrs, look = ground["spot"], ground["attrs"], Look.of(self.project.sheets[page.key])
+        attrs, look = ground["attrs"], Look.of(self.project.sheets[page.key])
         rows = self.project.sheets[page.key]
         uid = lambda key: self.uid((page.key, key))  # noqa: E731
         mm = lambda p: (p[0] / 10000, p[1] / 10000)  # noqa: E731

@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from easyeda_conv import diptrace_easyeda, easyeda_pro
-from easyeda_conv.diptrace_easyeda import _runs, _sweep, convert, main
+from easyeda_conv.cli import main
+from easyeda_conv.diptrace_easyeda import _runs, _sweep, convert
 from easyeda_conv.easyeda_editor import _errors, _netlist
 
 FIXTURES = Path(__file__).parent / "fixtures"

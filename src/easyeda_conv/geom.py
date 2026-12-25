@@ -1,7 +1,4 @@
-"""Plane geometry for the gates: one shape type, exact distances, a grid index.
-
-Standard library only, so the gates give the same answer with and without Shapely.
-"""
+"""Plane geometry: one shape type, exact distances, a grid index."""
 
 from __future__ import annotations
 
@@ -9,6 +6,10 @@ import math
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
+from typing import Any
+
+import shapely
 
 Point = tuple[float, float]
 Box = tuple[float, float, float, float]
@@ -232,6 +233,13 @@ class Shape:
     def contains(self, p: Point) -> bool:
         return self.filled and len(self.points) > 2 and point_in_polygon(p, self.points)
 
+    @cached_property
+    def bone(self) -> Any:
+        """The points alone, without the pen, as shapely has them."""
+        if len(self.points) == 1:
+            return shapely.Point(self.points[0])
+        return shapely.Polygon(self.points) if self.filled and len(self.points) > 2 else shapely.LineString(self.points)
+
     def centre(self) -> Point:
         return ((self.box[0] + self.box[2]) / 2.0, (self.box[1] + self.box[3]) / 2.0)
 
@@ -243,10 +251,7 @@ def rectangle(box: Box) -> Shape:
 
 def distance(a: Shape, b: Shape) -> float:
     """Gap between two shapes in mm; 0 when they touch, cross or one holds the other."""
-    if a.contains(b.points[0]) or b.contains(a.points[0]):
-        return 0.0
-    best = min(segment_distance(p, q, r, s) for p, q in a.edges() for r, s in b.edges())
-    return max(0.0, best - a.radius - b.radius)
+    return max(0.0, shapely.distance(a.bone, b.bone) - a.radius - b.radius)
 
 
 def nearest_point(a: Shape, b: Shape) -> Point:
@@ -302,9 +307,11 @@ class Grid:
         return sorted(i for i in found if box_gap(box, self._boxes[i]) <= reach)
 
 
-def opened(ring: Sequence[Point]) -> list[Point]:
-    """The ring with its cuts without width opened: KiCad keeps an area with holes as such a ring."""
-    if len({*ring}) == len(ring):
-        return list(ring)
-    rings = sorted(merged([[ring]]), key=signed_area)
-    return keyholed(rings[-1], rings[:-1]) if len(rings) > 1 and all(signed_area(r) < -1e-6 for r in rings[:-1]) else list(ring)
+def solid(ring: Sequence[Point], pen: float = 0.0) -> list[list[Point]]:
+    """The areas KiCad fills for a ring, a plain ring each: all it goes round more often one way than the other, and what a
+    round pen of radius `pen` adds around it. An area with holes is a ring that leads into each and back on one line."""
+    if len(ring) < 3 or not pen and shapely.Polygon(ring).is_valid:
+        return [list(ring)]
+    plain = shapely.make_valid(shapely.Polygon(ring), method="structure", keep_collapsed=False).buffer(pen)
+    return [keyholed(p.exterior.coords[:-1], [hole.coords[:-1] for hole in p.interiors])
+            for p in shapely.get_parts(plain) if p.geom_type == "Polygon" and p.area > 1e-6]

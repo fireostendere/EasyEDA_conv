@@ -13,11 +13,10 @@ and gives its own netlist. The KiCad files are never written.
 
 from __future__ import annotations
 
-import argparse
+import copy
 import hashlib
 import json
 import math
-import os
 import re
 import secrets
 import shutil
@@ -29,30 +28,35 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from . import easyeda_editor, easyeda_pro, kicad_11, kicad_legacy, kicad_program, kicad_rules
+import shapely
+
+from . import easyeda_editor, easyeda_pro, figures, kicad_11, kicad_legacy, kicad_program, kicad_rules, proof
 from .connectivity import open_nets
-from .board_reader import Board, Pad, Pour, Segment
-from .diptrace_easyeda import GRID, MIL, VERSION, Unsupported, _edges, _json, _m, _objects, _off, _pins, _pins_off, _ring, fit_rule
-from .easyeda_pro import MULTI, OUTLINE
-from .geom import Point, Shape, box_of, distance, point_segment_distance, polygon_area, segment_distance, stroke, transform
-from .kicad_board import _all, _one, _points, _through, read_board
+from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
+from .diptrace_easyeda import GRID, MIL, VERSION, Unsupported, _json, _m, _objects, _off, _pins, _pins_off, _ring, fit_rule
+from .easyeda_pro import CLOSED, MULTI, OUTLINE
+from .geom import Point, Shape, box_of, distance, point_segment_distance, polygon_area, segment_distance, transform
+from .kicad_board import _all, _one, _points, _through, read_board, traced
 from .sexpr import _children, parse, unquoted
 from .schematic_reader import Pin
 from .xml_load import parse_xml, read_bytes
 
 REACH, STEP = 4.0, 0.025  # mm: how far a short track goes for a pad the pour leaves open, and the grid it is looked for on
-DUST = 0.005  # mm: the importer drops tracks shorter than about this
+DUST = 0.005  # mm: the importer drops tracks shorter than about this; one that is all the copper of its place is made twice as long
 NEAR = 0.01  # units of a sheet, 0.0025 mm: no two pins stand that near
 ESCAPED = {"{slash}": "/", "{backslash}": "\\", "{colon}": ":", "{lt}": "<", "{gt}": ">", "{bar}": "|", "{space}": " "}
 KICAD_7 = 20221018  # a board of KiCad 7 or newer says this version or a later one
+KICAD_9 = 20241229
 KEY = "easyconv-port-"  # what a port is called on its way through the importer
 TWIN = "easyconv-twin-"  # and the second pin of one number
 QUOTED = r'"((?:[^"\\]|\\.)*)"'
+FIGURES = "figures on silkscreen, mask and stencil"
 
 
 def plain(name: str) -> str:
@@ -85,6 +89,7 @@ class Source:
     net: Callable[[str], str | None]  # what a net of the board's file is called here
     twice: set[tuple[str, str]]  # pins of a designator that stands for two parts on the sheets: each is on a net of its own
     lone: dict[tuple[str, str], str]  # pins of the board with a net on one of their pads and none on another
+    dots: list[Segment]  # tracks that are too short for the importer, longer
     cut: bool  # wires that only touch are apart in the netlist: up to KiCad 10, from 11 on they are joined, as in EasyEDA
     changed: Counter[str] = field(default_factory=Counter)
 
@@ -152,10 +157,14 @@ class Tips:
 
 def netlist(root: Path, kicad_cli: str) -> ET.Element:
     """KiCad's own netlist of a schematic."""
+    kept = root.with_suffix(".kicad_prl")  # KiCad leaves the state of its windows beside the source
+    there = kept.exists()
     with tempfile.TemporaryDirectory() as folder:
         target = Path(folder) / "netlist.xml"
         show = easyeda_editor._windows if kicad_cli.lower().endswith(".exe") else str
         done = kicad_program.run(kicad_cli, "sch", "export", "netlist", "--format", "kicadxml", "-o", show(target), show(root))
+        if not there:
+            kept.unlink(missing_ok=True)
         if done.returncode or not target.is_file():
             raise ValueError("KiCad did not export the netlist: " + (done.stderr or done.stdout).decode(errors="replace")[-600:])
         return parse_xml(re.sub(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]", b"", read_bytes(target)))  # KiCad writes them into fields as they are
@@ -208,7 +217,8 @@ def touching(board: Board) -> tuple[list[tuple[int, tuple[Point, ...], list[str]
                 nets[i] = mine | {n for j in near[i] if len(nets[j]) == 1 for n in nets[j]}
         for (layer, shape), mine in zip(shapes, nets):
             areas += [(layer, tuple(shape.points), sorted(mine))] if shape.filled else []
-            areas += [(layer, stroke(a, b, shape.radius), sorted(mine)) for a, b in shape.edges()] if shape.radius else []
+            areas += [(layer, tuple(figures.swept(run, shape.radius)), sorted(mine)) for run in figures.along(
+                shape.points, board.stats["arcs"], closed=False)] if shape.radius else []
     return areas, parts
 
 
@@ -282,12 +292,27 @@ def read_source(board: Path, kicad_cli: str, work: Path, joined_sheets: Path | N
         settings, classes = old_rules(board)
     fresh = renewed(board, kicad_cli, work)
     there = read_board(fresh)
-    outer = [frozenset({side}) for side in sorted({0, len(there.layers) - 1})]
-    if both := [p for p in there.pads if p.part and p.layers is None and not p.hole]:  # EasyEDA's importer keeps the upper one alone
-        there.pads = [q for p in there.pads for q in ([replace(p, layers=side) for side in outer] if p in both else [p])]
-    # a line of copper that goes nowhere is a dot, and the importer drops it
-    there.pads = [replace(p, shape=Shape(stroke(p.shape.points[0], p.shape.points[-1], p.shape.radius), filled=True))
-                  if p.copper and p.shape.radius and max(math.dist(p.shape.points[0], q) for q in p.shape.points) < DUST else p for p in there.pads]
+    last = len(there.layers) - 1
+    lands: list[Pad] = []
+    both = 0
+    for p in there.pads:
+        if not p.part or p.hole or p.layers is not None and len(p.layers) < 2:
+            lands.append(p)
+            continue
+        both += 1  # EasyEDA has such a pad on one side of the board alone
+        for layer in there.layers if p.layers is None else sorted(p.layers):
+            if (land := p.land_on(layer)) and layer in (0, last):
+                lands.append(replace(p, layers=frozenset({layer}), shape=land, lands={}, openings=tuple(
+                    o if (last if i % 2 else 0) == layer else None for i, o in enumerate(p.openings))))
+            elif land:
+                lands.append(drawn_copper(p.net, layer, land, f"inside {len(lands)}"))
+    there.pads = lands
+    uneven = 0
+    for p in there.pads:
+        if p.via and (own := {i for i, land in p.lands.items() if land or i in (0, last)}):
+            uneven += 1
+            p.lands = {i: land for i, land in p.lands.items() if i not in own}
+    drawn = drawn_lands(there)
     known = {(p.owner, p.number): p.net for p in there.pads if p.part and p.number and p.net}
     lone = {pin: known[pin] for p in there.pads if p.part and not p.net and (pin := (p.owner, p.number)) in known}
     there.pads = [replace(p, net=lone[p.owner, p.number]) if p.part and not p.net and (p.owner, p.number) in lone else p for p in there.pads]
@@ -300,7 +325,14 @@ def read_source(board: Path, kicad_cli: str, work: Path, joined_sheets: Path | N
         classes = defaultdict(list, {kind: [own.get(n, n) for n in nets] for kind, nets in classes.items()})
         renamed = {old: new for old, new in renamed.items() if new not in own}
     net = lambda name: None if not name or plain(name) in idle else renamed.get(plain(name), plain(name))  # noqa: E731
+    ends: dict[tuple[int, int, int], list[tuple[Point, float]]] = defaultdict(list)
+    for s in there.segments:
+        for p in (s.a, s.b) if s.length >= DUST else ():
+            ends[s.layer, round(p[0] * 20), round(p[1] * 20)].append((p, s.width))
     dust = [s for s in there.segments if s.length < DUST]
+    dots = [replace(s, a=(s.a[0] - DUST, s.a[1]), b=(s.a[0] + DUST, s.a[1]), arc=False, arc_length=None) for s in dust if not any(
+        math.dist(s.a, p) < 2 * DUST and w > s.width - 1e-6 for i in (-1, 0, 1) for j in (-1, 0, 1)
+        for p, w in ends[s.layer, round(s.a[0] * 20) + i, round(s.a[1] * 20) + j])]
     drilled, milled = [], []  # the importer makes a hole of a round cut-out
     for ring in there.stats["cutouts"]:
         x0, y0, x1, y1 = box_of(ring)
@@ -309,7 +341,7 @@ def read_source(board: Path, kicad_cli: str, work: Path, joined_sheets: Path | N
         (drilled if round_one else milled).append((at, 2 * r, "cut-out") if round_one else ring)
     classes = {kind: [renamed.get(n, n) for n in nets] for kind, nets in classes.items()}
     sent = replace(there, holes=there.holes + drilled, pads=[replace(p, net=net(p.net)) for p in there.pads],
-                   segments=[replace(s, net=net(s.net) or "") for s in there.segments if s.length >= DUST],
+                   segments=[replace(s, net=net(s.net) or "") for s in [*(s for s in there.segments if s.length >= DUST), *dots]],
                    pours=[replace(p, net=net(p.net)) for p in there.pours])
     joined, joiners = touching(sent)
     for i, (layer, ring, nets) in enumerate(joined):
@@ -326,7 +358,7 @@ def read_source(board: Path, kicad_cli: str, work: Path, joined_sheets: Path | N
                 if {p.get("name") for p in comp.findall("property")} & {*marks}}
 
     source = Source(fresh, root, [] if alone else _pages(root, settings), pins, dict(classes), settings, marked("dnp", "exclude_from_bom"),
-                    marked("exclude_from_board"), sent, joined, joiners, net, twice, lone, not alone and kicad_program.release(kicad_cli) < 11)
+                    marked("exclude_from_board"), sent, joined, joiners, net, twice, lone, sent.segments[len(sent.segments) - len(dots):], not alone and kicad_program.release(kicad_cli) < 11)
     if renamed:
         source.changed["nets of the board that join the same pins as a net of the sheets under another name: they have that name"] = \
             len(renamed)
@@ -334,11 +366,23 @@ def read_source(board: Path, kicad_cli: str, work: Path, joined_sheets: Path | N
     if lone:
         source.changed["pads without a net that have it now: another pad of their number is on it, and EasyEDA has one net for all of them"] = len(lone)
     if both:
-        source.changed["pads on all layers without a hole: one on each side of the board, none inside"] = len(both)
+        source.changed["pads on several layers without a hole: a pad on each side of the board, copper on the layers inside"] = both
+    if ringed := there.stats["ringed"]:
+        source.changed["holes without plating with a land on some layers alone: they keep it, KiCad leaves it out of its Gerber files"] = ringed
+    if painted := there.stats["painted"]:
+        source.changed["pads drawn on the silkscreen, too, left out there: a factory cuts the silkscreen off where the mask is open"] = painted
+    if targets := there.stats["targets"]:
+        source.changed["alignment targets, left out: EasyEDA has none"] = targets
+    if drawn:
+        source.changed["lands of pads that differ from layer to layer and that EasyEDA has no shape for, now copper on the board"] = drawn
+    if uneven:
+        source.changed["vias with a land of another size on some layer: that of the upper side on all, EasyEDA has one"] = uneven
     if drilled:
         source.changed["round cut-outs of the board, holes there"] = len(drilled)
-    if dust:
-        source.changed[f"tracks shorter than {DUST:g} mm, left out"] = len(dust)
+    if len(dust) > len(dots):
+        source.changed[f"tracks shorter than {DUST:g} mm under the end of another one, left out"] = len(dust) - len(dots)
+    if dots:
+        source.changed[f"tracks shorter than {DUST:g} mm, now {2 * DUST:g} mm long"] = len(dots)
     if joined:
         source.changed["areas of copper drawn in footprints on their pads, now on the board"] = len(joined)
     return source
@@ -381,9 +425,11 @@ class Copies:
         moved: list[str] = []
         named: set[str] = set()
         kinds: dict[str, list[str]] = defaultdict(list)  # a footprint's name -> what footprints of that name hold
-        copper = {f'"{row[1]}"' for row in _one(parse(next(text[a:b] for name, a, b in _children(text) if name == "layers").join("()")), "layers")
-                  if str(row[1]).endswith(".Cu")} | {'"*.Cu"', '"F&B.Cu"'}
+        layers = {str(row[1]): row[0] for row in _one(parse(next(text[a:b] for name, a, b in _children(text) if name == "layers").join("()")), "layers")}
+        copper = {f'"{name}"' for name in layers if name.endswith(".Cu")} | {'"*.Cu"', '"F&B.Cu"'}
         for name, a, b in _children(text):
+            if name == "version" and layers.get("B.Cu") == 2 and kicad_11.version(text) < KICAD_9:
+                edits.append((a, b, f"(version {KICAD_9})"))  # test builds numbered the layers this way before; the importer goes by the version
             if name in ("zone", "segment", "arc") and (on := re.search(r"\(layers?\s[^)]*\)", text[a:b])) and \
                     (on := {*re.findall(r'"[^"]*\.Cu"', on[0])}) and not on & copper:
                 edits.append((a, b, ""))
@@ -405,9 +451,9 @@ class Copies:
                     alike.append(held)
                 if alike.index(held):
                     edits.append((a + head.start(1), a + head.end(1), f"{head[1]}_{alike.index(held) + 1}"))
-            if ref:  # and all parts of one designator, too
+            if ref:  # and all parts of one designator, too, spaces around it left out
                 mine = unquoted(ref[1] or ref[2] or "")
-                if not mine or mine in named:
+                if not mine or mine != mine.strip() or mine in named:
                     self.refs[alias := f"{KEY}{len(self.refs)}"] = mine
                     edits.append((a + ref.start(1), a + ref.end(1), alias) if ref[1] is not None else
                                  (a + ref.start(2), a + ref.end(2), alias))
@@ -452,8 +498,10 @@ class Copies:
             return self.bare_hole(piece)
         if "(drill" in piece and len(sides) == 1 and sides < {"F", "B"}:
             return piece.replace(layers[0], '(layers "*.Cu" "*.Mask")')  # it lays any land on one side on the top: see `mend_pads`
-        if kind[1] in ("smd", "connect") and sides == {"*"}:
-            return "\n".join(re.sub(r'\(uuid "[^"]*"\)', f'(uuid "{uuid.uuid4()}")', piece.replace('"*.', f'"{side}.')) for side in "FB")
+        if kind[1] in ("smd", "connect") and (sides & {"*", "F&B"} or {"F", "B"} <= sides):
+            names = [name.split(".", 1) for name in re.findall(r'"([^"]+)"', layers[0])]
+            own = {side: " ".join(f'"{side}.{what}"' for on, what in names if on in ("*", "F&B", side)) for side in "FB"}
+            return "\n".join(re.sub(r'\(uuid "[^"]*"\)', f'(uuid "{uuid.uuid4()}")', piece.replace(layers[0], f"(layers {own[side]})")) for side in "FB")
         return piece
 
     @staticmethod
@@ -675,7 +723,8 @@ def contents(footprint: list[Any]) -> str:
         return [seen(n) for n in node if not (isinstance(n, list) and n and n[0] in (
             "net", "uuid", "tstamp", "pinfunction", "pintype", "effects", "locked"))]
 
-    return repr([seen(c) for c in _all(footprint, "pad", "fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve", "fp_text")
+    return repr([seen(c) for c in _all(footprint, "pad", "fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve", "fp_text", "solder_mask_margin",
+                                       "solder_paste_margin", "solder_paste_margin_ratio", "solder_paste_ratio")
                  if c[1] not in ("reference", "value")])
 
 
@@ -705,9 +754,7 @@ def _importer(editor: str) -> Path:
 
 def run_importer(editor: str, copies: Copies, work: Path) -> str:
     """The importer's stream of records for the copies."""
-    node = shutil.which("node")
-    if not node:
-        raise ValueError("EasyEDA's KiCad importer runs under Node.js: install it and put `node` on PATH")
+    node = easyeda_editor.node()
     archive = work / "copy.zip"
     files = dict(copies.files)
     project = copies.source.root.with_suffix(".kicad_pro")
@@ -798,6 +845,7 @@ class Mended:
         self.one_schematic()
         self.name_nets()
         self.hide()
+        self.one_symbol()
         self.link_parts()
         for _, records in self.of("PCB"):
             for head, fields in records:
@@ -970,6 +1018,34 @@ class Mended:
             "strokeStyle": "SOLID", "fillColor": None, "fillStyle": "NONE"}])
         records.append(_net_mark(ident, name, (x, y), len(records), True))
 
+    def one_symbol(self) -> None:
+        """The sections of a part are drawn from one symbol: where each sheet keeps its own, one is made of theirs. The editor
+        takes the sections of another symbol for another part."""
+        parts: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)  # designator -> its sections, each with the attribute that names its symbol
+        for _, records in self.of("SCH_PAGE"):
+            attrs = self.attrs(records)
+            for head, fields in records:
+                mine = attrs.get(head["id"], {}) if head["type"] == "COMPONENT" else {}
+                if "Symbol" in mine and mine.get("Designator", {}).get("value"):
+                    parts[mine["Designator"]["value"]].append((str(fields["partId"]), mine["Symbol"]))
+        for sections in parts.values():
+            drawn = {section: symbol["value"] for section, symbol in sorted(sections, key=lambda s: s[0])}
+            if len({*drawn.values()}) < 2 or len(drawn) < len(sections):  # a section that is there twice is an error of the sheets
+                continue
+            name = uuid.uuid5(uuid.NAMESPACE_OID, _json(drawn)).hex[:16]
+            if name not in (library := dict(self.of("SYMBOL"))):
+                first = next(iter(drawn.values()))
+                made = copy.deepcopy([r for r in library[first] if (r[1] or {}).get("partId") not in drawn])
+                made[0][1]["uuid"] = name
+                for section, symbol in drawn.items():
+                    for head, fields in copy.deepcopy([r for r in library[symbol] if (r[1] or {}).get("partId") == section]):
+                        if head["type"] == "ATTR" and fields["parentId"]:
+                            fields["parentId"] += f"of{section}"
+                        made.append([{**head, "id": f"{head['id']}of{section}"}, fields])
+                self.docs.insert(next(i for i, d in enumerate(self.docs) if d[1] == first), ("SYMBOL", name, made))
+            for _, symbol in sections:
+                symbol["value"] = name
+
     def link_parts(self) -> None:
         """A part's sections on the sheets carry the Unique ID, device, footprint and name of the part on the board, as
         after EasyEDA's own update; the importer leaves the footprints of many out, and puts every part into the BOM.
@@ -1028,7 +1104,8 @@ class Mended:
                     if key in attrs:
                         attrs[key]["value"] = value
                     else:
-                        records.append([{"type": "ATTR", "ticket": 1, "id": f"{ident}{key.replace(' ', '')}"}, {
+                        self.drawn += 1
+                        records.append([{"type": "ATTR", "ticket": 1, "id": f"easyconvattr{self.drawn}"}, {
                             **attrs["Designator"], "key": key, "value": value, "keyVisible": False, "valueVisible": False}])
         for ident, records in self.of("SYMBOL"):
             records[:] = [r for r in records if not (r[0]["type"] == "ATTR" and r[1]["key"] in lacked[ident])]
@@ -1060,9 +1137,9 @@ class Mended:
         records.append([{"type": kind, "ticket": 1, "id": f"{mark}{self.drawn}"}, {
             "partitionId": None, "groupId": "", "locked": False, "zIndex": len(records), "specialColor": None, **fields}])
 
-    def track(self, s: Segment) -> None:
-        self.lay("LINE", netName=s.net, layerId=self.ids[s.layer], startX=_m(s.a[0]), startY=_m(s.a[1]), endX=_m(s.b[0]),
-                 endY=_m(s.b[1]), width=_m(s.width))
+    def track(self, s: Segment, turn: float = 0.0) -> None:
+        self.lay("ARC" if turn else "LINE", netName=s.net, layerId=self.ids[s.layer], startX=_m(s.a[0]), startY=_m(s.a[1]), endX=_m(s.b[0]),
+                 endY=_m(s.b[1]), width=_m(s.width), **({"angle": math.degrees(turn), "arcType": "DOT"} if turn else {}))
 
     def fill(self, layer: int, path: list[Any], nets: list[str], mark: str = "easyconvown") -> None:
         self.lay("FILL", mark, netName=nets[0] if len(nets) == 1 else "", layerId=layer, width=0.2, fillStyle="SOLID", path=[path],
@@ -1077,9 +1154,12 @@ class Mended:
         """What the importer drew otherwise than KiCad has it is drawn anew: each kind of object that differs whole."""
         for (ref, number), name in self.source.lone.items():
             self.give(ref, number, self.source.net(name) or "")
+        self.open_mask()
+        for s in self.source.dots:
+            self.track(s)
         there, holed = self.read(), self.source.sent.stats["holed"]  # EasyEDA misreads areas with holes as the importer writes them
         kinds = {"copper shapes", "copper in footprints", "keep-outs", "pours"}
-        if (board_off(self.source.sent, there).keys() & {"pads", "holes", "areas of custom pads"} or holed - kinds) and self.mend_pads(there):
+        if (board_off(self.source.sent, there).keys() & {"pads", "holes", "areas of pads", "lands of pads", "openings of pads", "openings of holes"} or holed - kinds) and self.mend_pads(there):
             there = self.read()
         off = {**dict.fromkeys(sorted(holed & kinds), []), **board_off(self.source.sent, there)}
         b, ids, (_, records) = self.source.sent, self.ids, *self.of("PCB")
@@ -1093,7 +1173,10 @@ class Mended:
             for _, footprint in self.of("FOOTPRINT"):
                 footprint[:] = [r for r in footprint if not (r[0]["type"] in ("FILL", "POLY", "LINE", "ARC") and r[1]["layerId"] in copper)]
             for owner, layer, shape in b.stats["footprint_copper"]:
-                b.pads.append(Pad("copper shape", f"of {owner}", None, frozenset({layer}), shape, shape.centre(), copper=True))
+                if shape.filled:
+                    b.pads.append(drawn_copper(None, layer, shape, f"of {owner}"))
+                for run in figures.along(shape.points, b.stats["arcs"], closed=False) if shape.radius else ():
+                    b.segments += traced("", layer, 2 * shape.radius, run, len(b.segments))
             self.source.changed["figures of copper in footprints, now on the board"] = len(b.stats["footprint_copper"])
             b.stats["footprint_copper"] = []
         if off.keys() & {"tracks", "arcs", "copper shapes", "copper in footprints"}:
@@ -1103,16 +1186,10 @@ class Mended:
                 runs[s.trace if s.arc else -1 - i].append(s)
             for run in runs.values():
                 whole = replace(run[0], b=run[-1].b)
-                self.track(whole)
-                if whole.arc and (turn := _through(whole.a, run[len(run) // 2].a, whole.b)):
-                    records[-1][0]["type"] = "ARC"
-                    records[-1][1].update(angle=math.degrees(turn), arcType="DOT")
+                self.track(whole, _through(whole.a, run[len(run) // 2].a, whole.b) if whole.arc else 0.0)
             for p in b.pads:
                 for layer in (b.layers if p.layers is None else sorted(p.layers)) if p.copper and not p.number.startswith("joined") else ():
-                    if p.shape.filled:
-                        self.fill(ids[layer], _ring(p.shape.points), [p.net] if p.net else [])
-                    for start, end in _edges(p.shape):
-                        self.track(Segment(p.net or "", layer, 2 * p.shape.radius, start, end, 0))
+                    self.fill(ids[layer], _ring(p.shape.points), [p.net] if p.net else [])
         if "keep-outs" in off:
             records[:] = [r for r in records if not (r[0]["type"] == "REGION" and "TRACK" in r[1]["prohibitType"])]
             for layers, area in b.keepouts:
@@ -1127,19 +1204,101 @@ class Mended:
         if off.keys() & {"outline", "cut-outs", "holes"}:
             drop("POLY", "LINE", "ARC", "FILL", on={OUTLINE, MULTI})
             if b.outline:
-                self.lay("POLY", polyType="NORMAL", netName="", layerId=OUTLINE, width=5, path=_ring(b.outline))
+                self.lay("POLY", polyType="NORMAL", netName="", layerId=OUTLINE, width=5, path=figures.path_of(figures.along(b.outline, b.stats["arcs"])))
             for ring in b.stats["cutouts"]:
-                self.fill(MULTI, _ring(ring), [])
+                self.fill(MULTI, figures.path_of(figures.along(ring, b.stats["arcs"])), [])
             for (x, y), size, owner in b.holes:
                 if owner == "cut-out":
                     self.fill(MULTI, ["CIRCLE", _m(x), _m(y), _m(size / 2)], [])
+        if FIGURES in off:
+            self.mend_figures()
         for what in off.keys() - {"differential pairs"}:
             self.source.changed[f"{what}: drawn anew from KiCad's file, the importer has them otherwise"] = 1
+
+    def open_mask(self) -> None:
+        """The mask over vias and what pads leave open by rule, as KiCad has them: the importer covers every via, and takes
+        the mask's margin for the stencil's, too."""
+        b, (_, records) = self.source.sent, *self.of("PCB")
+        mask, paste, *vias = b.stats["openings"]
+        for head, fields in records:
+            if head["type"] == "RULE" and (rule := json.loads(head["id"])[1]) in ("SOLDER", "PASTE"):
+                fields["ruleContext"].update(dict.fromkeys(("padTopExpan", "padBotExpan"), _m(mask if rule == "SOLDER" else paste)))
+                if rule == "SOLDER":
+                    fields["ruleContext"].update(viaTopExpan=_wider(vias[0]), viaBotExpan=_wider(vias[1]))
+        ours: dict[tuple[int, int], list[Pad]] = defaultdict(list)
+        for p in b.pads:
+            if p.via:
+                ours[round(p.at[0] * 10), round(p.at[1] * 10)].append(p)
+        found = [p for p in self.read().pads if p.via]  # in the order of the records
+        for via, fields in zip(found, [f for h, f in records if h["type"] == "VIA"], strict=True):
+            near = [p for i in (-1, 0, 1) for j in (-1, 0, 1) for p in ours.get((round(via.at[0] * 10) + i, round(via.at[1] * 10) + j), ())
+                    if p.layers == via.layers]
+            mine = min(near, key=lambda p: math.dist(p.at, via.at), default=None)
+            fields["unusedInnerLayers"] = sorted(self.ids[i] for i in mine.lands) if mine else []
+            for side, name, usual, wanted in zip((0, 1), ("topSolderExpansion", "bottomSolderExpansion"), vias, mine.openings if mine else vias):
+                reaches = via.layers is None or b.layers[-side] in via.layers
+                fields[name] = None if wanted == usual or not reaches else _wider(wanted)
+
+    def mend_figures(self) -> None:
+        """What is drawn on the silkscreen, in the mask and in the stencil, in each footprint and on the board."""
+        (_, board), = self.of("PCB")
+        attrs, docs = self.attrs(board), dict(self.of("FOOTPRINT"))
+        drawn: dict[tuple[str, Point] | None, list[figures.Figure]] = defaultdict(list)
+        for f in self.source.sent.stats["figures"]:
+            drawn[f.of].append(f)
+        numbers = {name: layer for layer, name in figures.LAYERS.items()}
+
+        def draw(records: list[Record], wanted: Iterable[figures.Figure], place: Callable[[Point], Point], under: bool) -> None:
+            records[:] = [r for r in records if not (r[0]["type"] in ("LINE", "ARC", "POLY", "FILL") and r[1].get("layerId") in figures.LAYERS)]
+            for f in wanted:
+                layer = numbers[f.layer]
+                for kind, fields in replace(f, runs=f.placed(place, under)).records(easyeda_pro.FLIP.get(layer, layer) if under else layer):
+                    self.drawn += 1
+                    records.append([{"type": kind, "ticket": 1, "id": f"easyconvown{self.drawn}"}, {
+                        "partitionId": None, "groupId": "", "locked": False, "zIndex": len(records), "specialColor": None, **fields}])
+
+        parts: dict[str, list[tuple[str, Point]]] = defaultdict(list)
+        for of in drawn:
+            if of:
+                parts[of[0]].append(of)
+        seen: set[str] = set()
+        for head, part in list(board):
+            mine = attrs.get(head["id"], {}) if head["type"] == "COMPONENT" else {}
+            footprint = (mine.get("Footprint") or {}).get("value")
+            if footprint not in docs or footprint in seen:
+                continue
+            seen.add(footprint)
+            at, under, turn = (part["x"] * MIL, part["y"] * MIL), part["layerId"] == 2, math.radians(part["angle"] or 0.0)
+
+            def inside(p: Point, at: Point = at, turn: float = turn, under: bool = under) -> Point:
+                x, y = transform((p[0] - at[0], p[1] - at[1]), angle=-turn)
+                return x, -y if under else y
+
+            near = min(parts.get(mine["Designator"]["value"], ()), key=lambda of: math.dist(of[1], at), default=None)
+            draw(docs[footprint], drawn[near] if near and math.dist(near[1], at) < 0.01 else (), inside, under)
+        draw(board, drawn[None], lambda p: p, False)
+
+    def layered(self, pad: dict[str, Any], ours: Pad, inside: Callable[[Point], Point], under: bool) -> None:
+        """A pad with lands that differ from layer to layer, or none on some."""
+        ids = {layer: easyeda_pro.FLIP.get(i, i) if under else i for layer, i in self.ids.items()}
+        (x0, y0), (x1, y1) = inside((0.0, 0.0)), inside((math.cos(ours.angle), math.sin(ours.angle)))
+        own = math.atan2(y1 - y0, x1 - x0)
+        lands, middle = _plain_lands(ours, ids, lambda p: transform(inside(p), angle=-own))
+        usual = next(iter(lands.values()))
+        lands |= {layer: dict.fromkeys(("width", "height"), round(ours.hole / MIL, 5)) | {"padType": "ELLIPSE"}  # goes with the hole
+                  for layer in {min(ids), max(ids)} - lands.keys()}
+        bore, at = transform(inside(ours.at), angle=-own), transform(middle, angle=own)
+        turned = (pad["relativeAngle"] or 0) + (pad["padAngle"] or 0) - math.degrees(own)
+        pad.update(centerX=round(at[0], 5), centerY=round(at[1], 5), padAngle=round(math.degrees(own) % 360, 5), relativeAngle=round(turned % 360, 5),
+                   padOffsetX=round(bore[0] - middle[0], 5), padOffsetY=round(bore[1] - middle[1], 5), defaultPad=usual,
+                   specialPad=[{"startLayer": i, "endLayer": i, "pad": lands[layer]} for i, layer in sorted(zip(ids.values(), ids))
+                               if lands.get(layer, usual) != usual],
+                   unusedInnerLayers=sorted(ids[layer] for layer in ids.keys() - lands.keys()))
 
     def mend_pads(self, there: Board) -> bool:
         """The pads the importer has otherwise than KiCad, in the footprint of the first part that shows it."""
         (_, board), = self.of("PCB")
-        attrs, docs, seen, mended = self.attrs(board), dict(self.of("FOOTPRINT")), set(), 0
+        attrs, docs, seen, mended, opened = self.attrs(board), dict(self.of("FOOTPRINT")), set(), 0, 0
         called = [f for h, f in board if h["type"] == "ATTR" and f["key"] == "Designator"]
         names = {f["parentId"]: f["value"] for f in called}
         for f in called:  # read once more without designators, each part goes by its id: two parts may have one or none
@@ -1154,7 +1313,8 @@ class Mended:
                 if p.part:
                     pads[p.owner, p.number].append(p)
             sides.append(pads)
-        facts = lambda p: (*(p.at if p.hole else p.shape.centre()), *p.shape.box, p.hole, area(p))  # noqa: E731
+        facts = lambda p: (*(p.at if p.hole else p.shape.centre()), *p.shape.box, p.hole, area(p),  # noqa: E731
+                           0 if p.hole or p.layers is None else 1 + min(p.layers, default=0))  # one land above the other: which is on which side
         pairs: dict[tuple[str, str], dict[int, tuple[float, Pad]]] = {}  # for each pad here, in the order of the records: KiCad's
         taken: dict[tuple[str, str], set[int]] = defaultdict(set)
         for key, theirs in sides[1].items():
@@ -1163,7 +1323,7 @@ class Mended:
             for off, i, j in sorted((max(abs(a - b) for a, b in zip(facts(p), facts(q))), i, j)
                                     for i, p in enumerate(theirs) for j, q in enumerate(sides[0].get(mine, [])) if j not in used):
                 if i not in pairs[key] and j not in used:
-                    pairs[key][i] = math.inf if theirs[i].hole and theirs[i].layers != sides[0][mine][j].layers else off, sides[0][mine][j]
+                    pairs[key][i] = off, sides[0][mine][j]
                     used.add(j)
         for head, part in board:
             mine = attrs.get(head["id"], {}) if head["type"] == "COMPONENT" else {}
@@ -1179,13 +1339,38 @@ class Mended:
                 return x / MIL, (-y if under else y) / MIL
 
             nth: Counter[str] = Counter()
+            mask, paste = self.source.sent.stats["openings"][:2]
+            holes = [(inside(spot), sides[::-1] if under else sides) for owner, spot, *sides in self.source.sent.stats["bare"] if owner == names.get(head["id"], "")]
             for kind, pad in docs[footprint]:
                 if kind["type"] != "PAD":
+                    continue
+                if not pad["plated"] and max(pad["defaultPad"].get(k) or math.inf for k in ("width", "height")) <= max(
+                        pad["hole"]["width"], pad["hole"]["height"]) + 0.04:  # a hole without copper
+                    here = pad["centerX"], pad["centerY"]
+                    spot, sides = min(holes, key=lambda h: math.dist(h[0], here), default=(None, None))
+                    less = (min(pad["defaultPad"]["width"], pad["defaultPad"]["height"]) - min(pad["hole"]["width"], pad["hole"]["height"])) / 2 * MIL
+                    if spot and math.dist(spot, here) < 1 and (sides != [mask, mask] or abs(less) > 1e-3):  # the mask opens about the land
+                        above, below = (_wider(None if side is None else side - less) for side in sides)
+                        pad.update(topSolderExpansion=above, bottomSolderExpansion=below, topPasteExpansion=CLOSED, bottomPasteExpansion=CLOSED)
+                        opened += 1
                     continue
                 number = str(pad["num"])
                 off, ours = pairs.get((head["id"], number), {}).get(nth[number], (0.0, None))
                 nth[number] += 1
-                if ours is None or off < 2e-3 and f"{ref}.{number}" not in self.source.sent.stats["holed"]:
+                if ours is None:
+                    continue
+                mine = [ours.openings[i ^ under] for i in range(4)]
+                sides = {1: (0, 2), 2: (1, 3)}.get(pad["layerId"], range(4))  # the ones it has a land on
+                by_rule = all(mine[i] == (mask if i < 2 else None if ours.hole else paste) for i in sides)
+                x0, y0, x1, y1 = ours.shape.box
+                for i, name in enumerate(("topSolder", "bottomSolder", "topPaste", "bottomPaste")):  # next to one of its own no rule holds for the others
+                    pad[name + "Expansion"] = None if by_rule else _wider(mine[i if i in sides else i ^ 1], min(x1 - x0, y1 - y0))
+                opened += not by_rule
+                if ours.hole and (ours.lands or ours.layers is not None):
+                    self.layered(pad, ours, inside, under)
+                    mended += 1
+                    continue
+                if off < 2e-3 and f"{ref}.{number}" not in self.source.sent.stats["holed"]:
                     continue
                 points, r = [inside(p) for p in ours.shape.points], ours.shape.radius / MIL
                 x, y = middle = inside(ours.shape.centre())
@@ -1203,14 +1388,10 @@ class Mended:
                     pad.update(padOffsetX=round(off[0], 5), padOffsetY=round(off[1], 5))
                     pad["relativeAngle"] = ((pad["relativeAngle"] or 0) + (pad["padAngle"] or 0) - math.degrees(own)) % 360
                 pad.update(centerX=round(middle[0], 5), centerY=round(middle[1], 5), padAngle=round(math.degrees(own), 5))
-                if ours.hole and ours.layers is not None:  # copper on one side: on the other layers the land goes with the hole
-                    size = round(ours.hole / MIL, 5)
-                    pad["specialPad"] = [{"startLayer": i, "endLayer": j, "pad": {"padType": "ELLIPSE", "width": size, "height": size}} for i, j in (
-                        ((1, 1) if (ours.layers == {0}) == under else (2, 2)), *([(15, 14 + len(self.source.sent.layers) - 2)] if len(self.source.sent.layers) > 2 else []))]
                 mended += 1
         if mended:
             self.source.changed["pads drawn anew from KiCad's file, the importer has them otherwise"] = mended
-        return bool(mended)
+        return bool(mended or opened)
 
     def rules(self) -> None:
         """KiCad's clearances, widths, vias, net classes, pairs and custom rules: the importer leaves EasyEDA's defaults."""
@@ -1266,7 +1447,10 @@ class Mended:
         records += tables.records(self.source.classes, named, scope_of)
         # the importer mixes up which pour goes first where one zone lies on many layers
         pours = [f for h, f in records if h["type"] == "POUR"]
-        ranks = {f["zIndex"]: (-self.kicad_pour(f).priority, polygon_area(self.kicad_pour(f).outline)) for f in pours}
+        ranks = {}
+        for f in pours:  # one that holds no copper in the source comes last: the editor keeps its place free, and others need it
+            pour = self.kicad_pour(f)
+            ranks[f["zIndex"]] = (not pour.poured and any(p.poured for p in b.pours), -pour.priority, polygon_area(pour.outline))
         for i, f in enumerate(sorted(pours, key=lambda f: ranks[f["zIndex"]])):
             f["order"] = i + 1
         for head, fields in records:
@@ -1292,6 +1476,63 @@ class Mended:
 
 # ---- the comparison and the command
 
+def _wider(margin: float | None, across: float = 0.0) -> float:
+    """An opening's margin as EasyEDA has it, mil; none is one that closes a land so wide."""
+    return min(CLOSED, -_m(across)) if margin is None else _m(margin)
+
+
+def drawn_copper(net: str | None, layer: int, shape: Shape, name: str) -> Pad:
+    """An area of copper on the board."""
+    if shape.radius:
+        shape = Shape(tuple(figures.swept((shape.points[0], shape.points[-1], 0.0), shape.radius)), filled=True)
+    return Pad("copper shape", name, net, frozenset({layer}), shape, shape.centre(), copper=True)
+
+
+def _plain_lands(pad: Pad, layers: Iterable[int], seen: Callable[[Point], Point] = lambda p: p) -> tuple[dict[int, dict[str, Any]], Point]:
+    """The lands of `pad` that EasyEDA has a shape for, by layer, and the middle they share; `seen` turns a place of the
+    board into the pad's own frame, mil."""
+    found = {layer: _plain_land([seen(p) for p in land.points], land.radius / MIL) for layer in sorted(layers) if (land := pad.land_on(layer))}
+    middle = next((of[1] for of in found.values() if of), seen(pad.at))
+    return {layer: of[0] for layer, of in found.items() if of and math.dist(of[1], middle) < 0.05}, middle
+
+
+def drawn_lands(b: Board) -> int:
+    """EasyEDA draws one outline a pad, on all layers. Where a drilled pad has not the same land on every layer, one that is
+    neither round nor oval nor a rectangle about the pad's middle is copper on the board from now on. Returns how many are."""
+    count, sides = 0, (b.layers[0], b.layers[-1])
+    for n, p in enumerate(b.pads):
+        if not (p.part and p.hole and (p.lands or p.layers is not None)):
+            continue
+        plain, _ = _plain_lands(p, b.layers, lambda q, p=p: transform((q[0] / MIL, q[1] / MIL), angle=-p.angle))
+        lands = {layer: p.land_on(layer) for layer in b.layers}
+        for layer in [layer for layer, land in lands.items() if land and layer not in plain]:
+            land, count = lands[layer], count + 1
+            b.pads.append(drawn_copper(p.net, layer, land, f"land {count}"))
+            for side, mask, wider in zip(sides, ("F.Mask", "B.Mask"), p.openings):
+                if layer == side and wider is not None:
+                    runs = figures.capsule(land.points[0], land.points[-1], land.radius) if land.radius else figures.straight(land.points, True)
+                    b.stats["figures"].append(figures.Figure(mask, runs, 2 * wider, filled=True))
+            lands[layer] = None
+        if not plain:  # the hole wants a land to stand in
+            lands[sides[0]] = Shape((p.at,), p.hole / 2 + 0.005)
+        b.pads[n] = p.with_lands(lands)
+    return count
+
+
+def _plain_land(points: list[Point], r: float) -> tuple[dict[str, Any], Point] | None:
+    """A land in its pad's own frame, mil, as one of EasyEDA's shapes with its middle; None for one that has to be drawn."""
+    x0, y0, x1, y1 = box_of(points)
+    middle, w, h = ((x0 + x1) / 2, (y0 + y1) / 2), x1 - x0 + 2 * r, y1 - y0 + 2 * r
+    size = {"width": round(w, 5), "height": round(h, 5)}
+    if r:
+        return ({"padType": "ELLIPSE" if len(points) == 1 else "OVAL", **size}, middle) if min(x1 - x0, y1 - y0) < 0.01 else None
+    corner = w / 2 + middle[0] - max(x for x, y in points if y > y1 - 0.01)
+    whole = rounded_rectangle(w, h, corner if corner > 0.01 else 0.0, *middle)
+    if shapely.hausdorff_distance(shapely.LinearRing(points), shapely.LinearRing(whole)) > 0.05:
+        return None
+    return {"padType": "RECT", **size, "radius": round(max(0.0, 200 * corner / min(w, h)), 5)}, middle
+
+
 def area(pad: Pad) -> float:
     """The side of the square as large as a pad with straight edges: no copper of a round one is left to compare."""
     return math.sqrt(polygon_area(pad.shape.points)) if pad.shape.filled else 0.0
@@ -1300,16 +1541,24 @@ def area(pad: Pad) -> float:
 def _facts(board: Board, custom: set[tuple[str, str]]) -> dict[str, list[Any]]:
     # a keep-out on all layers comes back as one on each; a part without a designator is called by its record's id;
     # some of the tracks left out as dust the importer keeps
+    called = lambda owner: "" if re.fullmatch(r"ie\d+", owner) else owner  # noqa: E731
     board = replace(board, segments=[s for s in board.segments if s.length > DUST - 1e-4], keepouts=[(frozenset(board.layers) if on is None else on, shape) for on, shape in board.keepouts],
-                    pads=[replace(p, owner="") if p.part and re.fullmatch(r"ie\d+", p.owner) else p for p in board.pads])
+                    pads=[replace(p, owner=called(p.owner)) if p.part else p for p in board.pads])
     # a drawn pad stands on a point of its copper, each program on one of its own
     board.pads = [replace(p, at=p.shape.centre()) if p.part and (p.owner, p.number) in custom and not p.hole else p for p in board.pads]
     facts = _objects(board)
     facts["tracks"] = [(key, line) for key, line in facts["tracks"] if not 0 < math.dist(line[:2], line[2:4]) <= DUST]
     return {**facts, "cut-outs": [((), box_of(ring)) for ring in board.stats["cutouts"]],
-            "copper in footprints": [((owner, layer), shape.box) for owner, layer, shape in board.stats["footprint_copper"]],
-            "areas of custom pads": [((p.owner, p.number), (*p.at, area(p))) for p in board.pads
-                                     if p.part and (p.owner, p.number) in custom]}
+            "copper in footprints": [((owner, layer, s.filled), (*s.box, math.sqrt(polygon_area(s.points)) if s.filled else 0.0))
+                                     for owner, layer, s in board.stats["footprint_copper"]],
+            "areas of pads": [((p.owner, p.number), (*p.at, area(p))) for p in board.pads if p.part],
+            **{f"lands of {what}": [((p.owner, p.number, i, land is None), (*p.at, *(land.box if land else ())))
+                                    for p in board.pads if not p.copper and p.via == (what == "vias") for i, land in p.lands.items()] for what in ("pads", "vias")},
+            FIGURES: figures.facts(board.stats["figures"]),
+            "openings of holes": [((called(owner), side), (*at, margin)) for owner, at, *sides in board.stats["bare"] for side, margin in enumerate(sides)
+                                  if margin is not None],
+            **{f"openings of {what}": [((p.owner, p.number, side), (*p.at, margin)) for p in board.pads if not p.copper and p.via == (what == "vias")
+                                       for side, margin in enumerate(p.openings) if margin is not None] for what in ("pads", "vias")}}
 
 
 def board_off(here: Board, there: Board) -> dict[str, list[str]]:
@@ -1324,9 +1573,15 @@ def compare(source: Source, project: Path) -> tuple[list[str], dict[str, int]]:
     if not source.pages:
         return off, _counted(source)
     # what is numbered with a # is no part to KiCad
-    found = {pin: net for pin, net in _pins(easyeda_pro.read_schematic(project)).items()
-             if not pin[0].startswith("#") and pin not in source.twice}
+    sheets = easyeda_pro.read_schematic(project)
+    found = {pin: net for pin, net in _pins(sheets).items() if not pin[0].startswith("#") and pin not in source.twice}
     off += _pins_off(source.pins, found, "sheets")
+    drawn: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))  # designator -> section -> symbols
+    for part in sheets.parts.values():
+        if not part.port:
+            drawn[part.refdes][part.section].add(part.style)
+    if odd := [ref for ref, own in drawn.items() if len(set().union(*own.values())) > 1 == max(map(len, own.values()))]:
+        off.append(f"parts whose sections have several symbols, which the editor takes for several parts: {', '.join(odd[:8])}")
     return off, {"pins": len(source.pins), **_counted(source)}
 
 
@@ -1433,74 +1688,57 @@ def _path_on(pour: list[Island], lands: list[Shape], goal: list[Island], ends: l
 
 
 def convert(board: Path, out: Path, editor: str, *, title: str | None = None, kicad_cli: str | None = None,
-            joined: Path | None = None, alone: bool = False) -> dict[str, Any]:
+            joined: Path | None = None, alone: bool = False, proven: bool = False) -> dict[str, Any]:
     """Write the project at `out` and return the report. Raises ValueError and leaves `out` as it was when the
-    project read back is not what KiCad's files hold."""
-    if out.suffix.lower() not in (".epro2", ".eprj2"):
-        raise ValueError("--out must end in .epro2 or .eprj2")
+    project read back is not what KiCad's files hold. With `proven`, the report holds the layers both programs draw for a
+    factory, compared: where these differ the project is written all the same."""
+    home, kind = easyeda_editor.home(out), out.suffix.lower()
     title = title or out.stem
     if not re.fullmatch(r"[\w .()+-]+", title):
         raise ValueError(f"the title {title!r} is also a file's name: letters, digits, spaces and _.()+- only")
-    editor = kicad_program.local(editor)
-    draft = out.with_name(f".{secrets.token_hex(6)}.epro2")
+    editor, cli = kicad_program.local(editor), kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find()
+    draft = home / f".{secrets.token_hex(6)}.epro2"
     made: Path | None = None
     try:
-        with tempfile.TemporaryDirectory() as folder:
-            source = read_source(board, kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find(), Path(folder), joined, alone)
+        with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(1) as aside:
+            source = read_source(board, cli, Path(folder), joined, alone)
             copies = Copies(source)
             mended = Mended(run_importer(editor, copies, Path(folder)), copies, title, Path(folder))
-        _pack(draft, title, mended.stream())
-        off, counted = compare(source, draft)
-        report: dict[str, Any] = {"written": str(out), "compared": counted}
-        if not off and out.suffix.lower() == ".eprj2":
-            wanted = {".".join(k): v for k, v in source.pins.items() if v and k[0] not in source.absent}
-            made, report["editor"] = easyeda_editor.finish(editor, draft, title, {}, wanted)
-            if short := bridges(source, mended.ids, report["editor"]["open_pads"], poured(made)):
-                for s in short:
-                    mended.track(s)
-                source.sent.segments += short
-                source.changed["short tracks between pads that KiCad's pour joins and EasyEDA's does not"] = len(short)
-                _pack(draft, title, mended.stream())
-                made.unlink()
-                made, report["editor"] = easyeda_editor.finish(editor, draft, title, {}, wanted)
-            report["editor"]["open_pads"] = [f"{ref}.{number}" for ref, number, _ in report["editor"]["open_pads"]]
-            off, _ = compare(source, made)
-            broken = open_nets(source.sent)
-            there = report["editor"].pop("open_nets")
-            report["editor"]["open_in_the_source_too"] = [n for n in there if n in broken]
-            report["editor"]["OPEN_ONLY_HERE"] = [n for n in there if n not in broken]
-        if off:
-            raise ValueError("the project read back is not the source's:\n  " + "\n  ".join(off))
-        os.replace(made or draft, out)
+            _pack(draft, title, mended.stream())
+            off, counted = compare(source, draft)
+            if off:
+                raise ValueError("the project read back is not the source's:\n  " + "\n  ".join(off))
+            report: dict[str, Any] = {"written": str(out), "compared": counted}
+            layers = None
+            if proven and (source.sent.outline or source.sent.pads):
+                layers = aside.submit(proof.prove, source.board, Path(shutil.copy(draft, Path(folder) / "proven.epro2")), cli, editor)
+            if kind != ".epro2":
+                wanted = {".".join(k): v for k, v in source.pins.items() if v and k[0] not in source.absent}
+                made, report["editor"] = easyeda_editor.finish(editor, draft, title, {}, wanted, kind)
+                if short := bridges(source, mended.ids, report["editor"]["open_pads"], poured(made)):
+                    for s in short:
+                        mended.track(s)
+                    source.sent.segments += short
+                    source.changed["short tracks between pads that KiCad's pour joins and EasyEDA's does not"] = len(short)
+                    _pack(draft, title, mended.stream())
+                    easyeda_editor.drop(made)
+                    made, report["editor"] = easyeda_editor.finish(editor, draft, title, {}, wanted, kind)
+                report["editor"]["open_pads"] = [f"{ref}.{number}" for ref, number, _ in report["editor"]["open_pads"]]
+                if off := compare(source, made)[0]:
+                    raise ValueError("the project the editor saved is not the source's:\n  " + "\n  ".join(off))
+                broken = open_nets(source.sent)
+                there = report["editor"].pop("open_nets")
+                report["editor"]["open_in_the_source_too"] = [n for n in there if n in broken]
+                report["editor"]["OPEN_ONLY_HERE"] = [n for n in there if n not in broken]
+            if layers:
+                report["proof"] = layers.result()
+        easyeda_editor.keep(made or draft, out)
     finally:
-        draft.unlink(missing_ok=True)
-        if made is not None:
-            made.unlink(missing_ok=True)
+        easyeda_editor.drop(draft)
+        easyeda_editor.drop(made)
     report["sha256"] = hashlib.sha256(out.read_bytes()).hexdigest()
     report["changed"] = [f"{n} x {what}" if n > 1 else what for what, n in source.changed.items()]
     report["source_sheets_and_board_differ"] = disagreements(source)
     report["not_carried"] = ["the poured copper itself: EasyEDA pours anew by its own rules", "the search words of KiCad's libraries",
                              *(f"the custom rule {name}: EasyEDA has no such condition or limit" for name in mended.lost)]
     return report
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m easyeda_conv.kicad_easyeda", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("board", type=Path, help="the KiCad board (.kicad_pcb); its .kicad_sch and .kicad_pro lie beside it")
-    parser.add_argument("--out", type=Path, required=True, help="the project to write: .epro2, or .eprj2 with its copper poured")
-    parser.add_argument("--editor", required=True, help="path of easyeda-pro.exe, whose KiCad importer is used")
-    parser.add_argument("--title", help="the project's name (default: the name of --out)")
-    parser.add_argument("--kicad-cli", help="path of kicad-cli (default: on PATH, then the newest in Program Files)")
-    args = parser.parse_args(argv)
-    try:
-        report = convert(args.board, args.out, args.editor, title=args.title, kicad_cli=args.kicad_cli)
-    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 2
-    print(json.dumps(report, ensure_ascii=False, indent=1))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

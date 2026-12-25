@@ -7,13 +7,10 @@ read back is the source's board.
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import secrets
 import shutil
-import subprocess
-import sys
 import tempfile
 import uuid
 from collections import Counter, defaultdict
@@ -29,7 +26,7 @@ from .diptrace_easyeda import _off, _pins
 from .easyeda_kicad_board import Written, flat
 from .easyeda_kicad_sheets import Names, Sheets, escaped, file_name
 from .easyeda_pro import MIL
-from .geom import Point, Shape, point_in_polygon, polygon_area
+from .geom import Shape, point_in_polygon, polygon_area
 from .kicad_easyeda import _facts, board_off, netlist
 from .schematic_reader import Schematic
 
@@ -93,7 +90,10 @@ def board_differs(source: Board, made: Written, file: Path, nets_of_tracks: bool
     here = replace(here, pads=centred(here.pads), stats={**here.stats, "custom": custom})
     # where an edge touches itself, the pieces KiCad has of it also close into loops too small for any cut-out
     cut = [ring for ring in there.stats["cutouts"] if polygon_area(ring) > 0.01]
-    there = replace(there, pads=centred(pads), diff_pairs=[], stats={**there.stats, "cutouts": cut})
+    # shortcut: figures on silkscreen, mask and stencil and the mask round bare holes are not compared on the way back,
+    # do it once images and fills with holes are read as figures
+    here = replace(here, stats={**here.stats, "figures": [], "bare": []})
+    there = replace(there, pads=centred(pads), diff_pairs=[], stats={**there.stats, "cutouts": cut, "figures": [], "bare": []})
     if not nets_of_tracks:
         here, there = (replace(b, segments=[replace(s, net="") for s in b.segments],
                                pads=[replace(p, net=None) if p.via else p for p in b.pads]) for b in (here, there))
@@ -276,22 +276,3 @@ def convert(project: Path, out: Path, *, kicad_cli: str | None = None) -> dict[s
     report["changed"] = counted_words(changed)
     report["not_carried"] = ["3D models: the project names them, their shapes are in EasyEDA's library", *counted_words(lost)]
     return report
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m easyeda_conv.easyeda_kicad", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("project", type=Path, help="the EasyEDA Pro project (.eprj2, .epro2, .eprj, .epro); project.eprj2#Board names one of several boards")
-    parser.add_argument("--out", type=Path, required=True, help="the new folder to write; its name is the KiCad project's")
-    parser.add_argument("--kicad-cli", help="path of kicad-cli, version 10 (default: on PATH, then the newest in Program Files)")
-    args = parser.parse_args(argv)
-    try:
-        report = convert(args.project, args.out, kicad_cli=args.kicad_cli)
-    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 2
-    print(json.dumps(report, ensure_ascii=False, indent=1))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

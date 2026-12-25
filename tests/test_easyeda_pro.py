@@ -3,6 +3,7 @@
 import base64
 import gzip
 import json
+import re
 import sqlite3
 import zipfile
 
@@ -356,6 +357,34 @@ def test_the_archive_of_editor_3_reads_as_the_same_project(project, tmp_path):
     assert nets(read_schematic(tmp_path / "full.epro2#PCB1")) == nets(read_schematic(project))
 
 
+def test_a_folder_of_files_reads_as_the_archive(project, tmp_path):
+    """An .eprj3: a file for each page and each board, and Y up on the sheets and in the symbols."""
+    docs = re.split(r'(?m)^(?=\{"type": "DOCHEAD"\})', whole_stream())[1:]
+
+    def up(doc):
+        found = []
+        for line in doc.splitlines():
+            head, _, fields = line.partition("||")
+            f = json.loads(fields.rstrip("|"))
+            if any(k in f for k in ("y", "startY")):
+                f = {k: -v if k in ("y", "startY", "endY") else v for k, v in f.items()} | {"yAxisDirection": "up"}
+            found.append(f"{head}||{json.dumps(f)}|")
+        return "\n".join(found) + "\n"
+
+    of = lambda *kinds: [d for d in docs if json.loads(d.splitlines()[0].partition("||")[2].rstrip("|"))["docType"] in kinds]  # noqa: E731
+    files = {"demo.eprj3": json.dumps({"name": "demo", "format": "folder", "config": {"defaultSheet": ""}}),
+             "sch/Main/Main.ecfg": of("SCH")[0], "sch/Main/Power.esch2": "".join([*map(up, of("SYMBOL")), *of("FOOTPRINT", "DEVICE"), *map(up, of("SCH_PAGE"))]),
+             "pcb/PCB1.epcb2": "".join([*of("FOOTPRINT"), of("PCB")[0]])}
+    for name, text_ in files.items():
+        (tmp_path / "three" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "three" / name).write_text(text_)
+    here, there = (read_schematic(p) for p in (project, tmp_path / "three" / "demo.eprj3"))
+    pins = lambda s: {(p.refdes, q.number): q.net for p in s.parts.values() for q in p.pins}  # noqa: E731
+    assert pins(here) == pins(there) and any(pins(there).values())
+    here, there = read_board(project), read_board(tmp_path / "three" / "demo.eprj3")
+    assert [(p.owner, p.number, p.at) for p in here.pads if p.part] == [(p.owner, p.number, p.at) for p in there.pads if p.part]
+
+
 def test_copper_fills_and_declared_pairs_are_read(tmp_path):
     rows = board() + [["FILL", "e90", 0, "GND", 1, 0.2, 0, [["R", 1700, 300, 100, 50, 0, 0]], 0],
                       ["FILL", "e91", 0, "", 3, 0.2, 0, [["R", 0, 0, 10, 10, 0, 0]], 0],  # silk: no copper
@@ -485,6 +514,21 @@ def test_a_part_stands_on_its_footprints_origin(epro, tmp_path):
             z.writestr(item, text(moved) if item.filename == "FOOTPRINT/fp-r.efoo" else old.read(item.filename))
     was, now = pad(read_board(epro), "R1", "1").at, pad(read_board(path), "R1", "1").at
     assert now == pytest.approx((was[0] - 40 * MIL, was[1] + 15 * MIL))
+
+
+def test_lands_differ_from_layer_to_layer(epro, tmp_path):
+    rows = board() + [["LAYER", 15, "SIGNAL", "Inner1", 1], ["LAYER", 16, "SIGNAL", "Inner2", 1]]
+    text_ = "".join([stream("PCB", "b1", {"title": "PCB1"}, rows), stream("FOOTPRINT", "fp-r", {"title": "R0603"}, R0603),
+                     stream("FOOTPRINT", "fp-j", {"title": "HDR"}, HEADER)])
+    square = {"padType": "RECT", "width": 80, "height": 80, "radius": 0}
+    hole = {"padType": "ELLIPSE", "width": 40, "height": 40}
+    special = [{"startLayer": 2, "endLayer": 2, "pad": square}, {"startLayer": 16, "endLayer": 16, "pad": hole}]
+    text_ = re.sub(r'(\{"type": "PAD", "id": "e1"\}\|\|\{"netName": "", "layerId": 12, )', lambda m: f'{m[1]}"specialPad": {json.dumps(special)}, ', text_)
+    text_ = re.sub(r'(\{"type": "PAD", "id": "e2"\}\|\|\{"netName": "", "layerId": 12, )', r'\1"unusedInnerLayers": [15], ', text_)
+    stream_file(tmp_path / "lands.epro2", text_)
+    pads = {p.number: p for p in read_board(tmp_path / "lands.epro2").pads if p.owner == "J1"}
+    assert {i: land and near(land.box[2] - land.box[0], 80 * MIL) for i, land in pads["1"].lands.items()} == {2: None, 3: True}
+    assert pads["1"].layers is None and pads["2"].lands == {1: None}
 
 
 def test_the_keep_outs_of_a_stream_are_read(tmp_path):
