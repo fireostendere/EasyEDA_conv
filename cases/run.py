@@ -219,7 +219,7 @@ def projects(names: list[str], own: bool, jobs: int) -> bool:
             print(one["name"], f"exit {one['exit']}", one.get("said") or f"{one['layers'] - len(one['differ'])} of {one['layers']} layers, {one['drc']} DRC errors",
                   f"| own import: {_own(one)}" if "own" in one else "", flush=True)
             (OUT / "projects.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")  # each time: the run takes hours
-            (OUT / "projects.md").write_text(table(found), encoding="utf-8")
+            (OUT / "projects.md").write_text(summary(found) + "\n" + table(found), encoding="utf-8")
     good = sum(one["exit"] == 0 for one in found)
     print(f"{good} of {len(found)} projects converted with every layer the same; the table: {OUT / 'projects.md'}")
     return good == len(found)
@@ -240,6 +240,24 @@ def _source(one: dict[str, Any]) -> str:
     return ", ".join([*said, *([f"{n} nets open"] if (n := one.get("open_in_the_source_too")) else [])])
 
 
+def _rows(head: list[str], rows: list[list[str]]) -> str:
+    return "\n".join("| " + " | ".join(row) + " |" for row in (head, ["---"] * len(head), *rows)) + "\n"
+
+
+def summary(found: list[dict[str, Any]]) -> str:
+    """The results of each format in a row, and of all together."""
+    own = any("own" in one for one in found)
+    head = ["来源 / from", "工程 / projects", "已转换 / converted", "每层一致 / every layer the same", "有网络仅迁移后断开 / with a net open only here"] + (
+        ["自带导入：每层一致且引脚无误 / own import: every layer and pin right"] if own else [])
+
+    def row(name: str, those: list[dict[str, Any]]) -> list[str]:
+        made = [one for one in those if "layers" in one]
+        theirs = [one["own"] for one in those if "own" in one]
+        return [name, str(len(those)), str(len(made)), str(sum(not one["differ"] for one in made)), str(sum(bool(one["open_only_here"]) for one in made))] + (
+            [f"{sum(not o['exit'] for o in theirs)}/{len(theirs)}" if theirs else "–"] if own else [])
+    return _rows(head, [*(row(tool, [one for one in found if one["tool"] == tool]) for tool in dict.fromkeys(one["tool"] for one in found)), row("合计 / all", found)])
+
+
 def table(found: list[dict[str, Any]]) -> str:
     """The results as Markdown."""
     own = any("own" in one for one in found)
@@ -248,7 +266,7 @@ def table(found: list[dict[str, Any]]) -> str:
     rows = [[f"[{one['repo']}](https://github.com/{one['repo']}/tree/{one['commit']}) `{one['name']}`", " · ".join(filter(None, (one["tool"], one.get("by")))),
              f"{one['layers'] - len(one['differ'])}/{one['layers']}" if "layers" in one else f"✗ {one.get('said', '')[:120]}".replace("|", "/").replace("\n", " "),
              str(len(one.get("open_only_here", []))), str(one.get("drc", "")), _source(one)] + ([_own(one) if "own" in one else ""] if own else []) for one in found]
-    return "\n".join("| " + " | ".join(row) + " |" for row in (head, ["---"] * len(head), *rows)) + "\n"
+    return _rows(head, rows)
 
 
 def main() -> int:
