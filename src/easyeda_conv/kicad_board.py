@@ -14,7 +14,7 @@ import shapely
 from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
 from .easyeda_pro import _arc, _rings
 from .figures import HAIR, LAYERS, Bows, Figure, Run, bows, circle, line_of, rounded, straight
-from .geom import Point, Shape, box_of, keyholed, merged, point_segment_distance, polygon_area, seamed, signed_area, solid, stroke, transform
+from .geom import Point, Shape, box_of, keyholed, point_segment_distance, polygon_area, seamed, solid, stroke, transform
 from .kicad_11 import as_ten
 from .sexpr import _all, _one, parse
 
@@ -133,20 +133,21 @@ def _land(pad: list[Any], what: str, holed: set[str]) -> tuple[list[Point], floa
         return [(-w / 2 - dx, -h / 2 + dy), (w / 2 + dx, -h / 2 - dy), (w / 2 - dx, h / 2 + dy), (-w / 2 + dx, h / 2 - dy)], 0.0
     if shape == "custom":
         anchor = (_one(_one_list(pad, "options"), "anchor") or ["rect"])[0]
-        shapes = [[rounded_rectangle(w, h, 0.0) if anchor == "rect" else
-                   [(w / 2 * math.cos(math.pi * i / 24), w / 2 * math.sin(math.pi * i / 24)) for i in range(48)]]]
+        rings = [rounded_rectangle(w, h, 0.0) if anchor == "rect" else
+                 [(w / 2 * math.cos(math.pi * i / 24), w / 2 * math.sin(math.pi * i / 24)) for i in range(48)]]
         for figure in _one(pad, "primitives"):
             points, closed = drawn(figure)
             pen = float((_one(figure, "width") or [0])[0]) / 2
             pen = pen if pen > 0.005 else 0.0  # what converters of libraries leave: a pen of 0.01 mm
             solid = closed and (str((_one(figure, "fill") or ["yes" if figure[0] == "gr_poly" or not pen else "no"])[0]) in ("yes", "solid"))
-            shapes += [[points]] if solid else []
-            shapes += [[stroke(a, b, pen)] for a, b in zip(points, points[1:] + points[:1] * closed)] if pen else []
-        rings = sorted(merged(shapes), key=signed_area)
+            rings += [points] if solid and len(points) > 2 else []
+            rings += [stroke(a, b, pen) for a, b in zip(points, points[1:] + points[:1] * closed)] if pen else []
+        area = shapely.union_all([shapely.make_valid(shapely.Polygon(r), method="structure", keep_collapsed=False) for r in rings], grid_size=1e-6)
         # shortcut: a pad of several islands keeps the largest, write the others as copper when a real one has them
-        if holes := [r for r in rings if signed_area(r) < -1e-6]:
+        land = max(shapely.get_parts(area), key=lambda part: part.area)
+        if holes := [hole.coords[:-1] for hole in land.interiors if shapely.Polygon(hole).area > 1e-6]:
             holed.add(what)
-        return keyholed(rings[-1], holes), 0.0
+        return keyholed(land.exterior.coords[:-1], holes), 0.0
     raise ValueError(f"{what}: a {shape} pad")
 
 
@@ -391,15 +392,20 @@ def read_board(path: Path) -> Board:
                 custom.add((refdes, str(pad[1])))
             if not bore:  # a pad without a hole is where its copper is
                 spot, shift = transform((shift[0], -shift[1]), at=spot, angle=angle), [0.0, 0.0]
+
+            def at_pad(p: Point, spot: Point = spot, angle: float = angle, shift: list[Any] = shift) -> Point:
+                return transform((p[0] + shift[0], p[1] - shift[1]), at=spot, angle=angle)
+
             if pad[2] == "np_thru_hole" and (layers == frozenset() or max(_one(pad, "size")) <= max(sizes) + 1e-4):
                 # a hole without copper; its size is the opening in the mask
                 wider = (min(_one(pad, "size")) - bore) / 2 + said("pad_to_mask_clearance", (pad, node), "solder_mask_margin")
                 bare.append((refdes, spot, *(wider if {f"{side}.Mask", "*.Mask"} & {str(n) for n in _one(pad, "layers")} else None for side in "FB")))
+                stencil = [n for n in _one(pad, "layers") if str(n).endswith(".Paste")]
+                openings([*pad[:4], *(v for v in pad[4:] if v[0] != "layers"), ["layers", *stencil]], node, land, at_pad, (refdes, at), None, bore)
                 continue
             if bore and layers is not None and len(layers & {0, len(copper) - 1}) != 1:  # else a hole with a land on one side of the board
                 layers = None
-            wider = openings(pad, node, land, lambda p, spot=spot, angle=angle, shift=shift: transform(  # type: ignore[misc]
-                (p[0] + shift[0], p[1] - shift[1]), at=spot, angle=angle), (refdes, at), layers, bore)
+            wider = openings(pad, node, land, at_pad, (refdes, at), layers, bore)
             if layers == frozenset():  # an opening of the mask or the stencil alone
                 continue
 

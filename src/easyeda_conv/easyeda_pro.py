@@ -722,9 +722,10 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
         at_mm = (at[0] * MIL, at[1] * MIL)
         if size:
             holes.append((at_mm, size, owner))
-            box = shape.box
-            if len(row) > 15 and not row[15] and max(box[2] - box[0], box[3] - box[1]) <= max(hole[1], hole[2]) * MIL + 1e-3:
-                less = (min(box[2] - box[0], box[3] - box[1]) - size) / 2  # the mask opens about the land, which may be smaller than the hole
+            (x0, y0, x1, y1), r = shape.box, 2 * shape.radius
+            wide = (r, r + math.dist(shape.points[0], shape.points[-1])) if r else (x1 - x0, y1 - y0)  # a slot may lie at any angle
+            if len(row) > 15 and not row[15] and max(wide) <= max(hole[1], hole[2]) * MIL + 1e-3:
+                less = (min(wide) - size) / 2  # the mask opens about the land, which may be smaller than the hole
                 bare.append((owner, at_mm, *(None if o is None else o + less for o in openings(row[17:21], solder[1:3], under))))
                 return  # not plated and no land around it: a hole without copper
         on, lands = copper(layer), dict[int, Shape | None](dict.fromkeys(layers, shape))

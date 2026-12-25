@@ -19,8 +19,8 @@ from easyeda_conv.board_reader import Pad
 from easyeda_conv.cli import main
 from easyeda_conv.connectivity import copper_of, land_of, pieces
 from easyeda_conv.easyeda_editor import _bare_pours, _open_ends, _without_doubled
-from easyeda_conv.geom import CUT, Shape, box_of, keyholed, merged, polygon_area, signed_area, solid, transform
-from easyeda_conv.kicad_board import read_board
+from easyeda_conv.geom import CUT, Shape, keyholed, polygon_area, seamed, solid, transform
+from easyeda_conv.kicad_board import MIL, _land, read_board
 from easyeda_conv.kicad_easyeda import (KEY, TWIN, Copies, Mended, _records, _text, alike, as_on_sheets, board_off, bridges, check, contents, convert,
                                         read_source, told_apart, touching)
 from easyeda_conv.sexpr import _one, parse
@@ -353,14 +353,14 @@ def square(x: float, y: float, side: float) -> list[tuple[float, float]]:
 
 
 def test_outline_of_shapes_that_overlap():
-    outline, = merged([[square(0, 0, 2)], [square(1, 1, 2)]])
-    assert signed_area(outline) == pytest.approx(7) and box_of(outline) == (0, 0, 3, 3)
-    around, hole = sorted(merged([[square(0, 0, 4), square(1, 1, 2)]]), key=signed_area, reverse=True)
-    assert (signed_area(around), signed_area(hole)) == pytest.approx((16, -4))
-    ring = keyholed(around, [hole])  # EasyEDA takes the hole for copper unless the cut into it has a width
+    ring = keyholed(square(0, 0, 4), [square(1, 1, 2)])  # EasyEDA takes the hole for copper unless the cut into it has a width
     assert polygon_area(ring) == pytest.approx(12 - CUT) and len({*ring}) == len(ring)
     pair = keyholed(square(0, 0, 9), [square(1, 1, 2), square(5, 1, 2)])  # two in a row, corners at one height
     assert polygon_area(pair) == pytest.approx(81 - 8, abs=5 * CUT) and len({*pair}) == len(pair)
+    notch = [(1, .5), (6, .5), (6.1, 2), (5.5, 2.015), (5, 1), (3, 1), (3, 4), (6, 4), (6, 5), (1, 5)]  # an S: copper behind its tip
+    assert polygon_area(keyholed(square(0, 0, 9), [notch])) == pytest.approx(81 - polygon_area(notch), abs=8 * CUT)
+    corner = [(1, 1), (3, 1), (3, 4), (1, 3)]  # one hole's corner lies on the outline
+    assert polygon_area(solid(seamed(square(0, 0, 4), [corner]))[0]) == pytest.approx(16 - polygon_area(corner), abs=5 * CUT)
     slit = [(4, 3), (4, 4), (0, 4), (0, 0), (4, 0), (4, 3), (3, 3), (3, 1), (1, 1), (1, 3), (3, 3)]  # as KiCad keeps it
     (whole,) = solid(slit)
     assert polygon_area(whole) == pytest.approx(12 - CUT) and solid(square(0, 0, 2)) == [square(0, 0, 2)]
@@ -392,6 +392,38 @@ def test_figures_kicad_has_and_the_importer_misreads(tmp_path):
     assert (2.0, "P1") in {(size, owner) for _, size, owner in b.holes}
     hole = Copies.bare_hole('(pad "" np_thru_hole circle (at 9 9) (size 3 3) (drill 2) (layers "*.Mask") (uuid "2"))')
     assert '(size 2 2) (solder_mask_margin 0.5)' in hole and '(layers "*.Cu" "*.Mask")' in hole
+
+
+def test_the_stencil_is_open_over_a_hole_without_copper(tmp_path):
+    """As the locating holes of connectors are drawn in some libraries: EasyEDA's holes have no opening there, so it is a figure."""
+    hole = '(pad "" np_thru_hole circle (at 9 9) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask" "F.Paste") (uuid "2"))'
+    part = f'(footprint "mini:P" (layer "F.Cu") (uuid "1") (at 50 50) (property "Reference" "P1") {hole})'
+    b = read_board(changed_board(tmp_path, (' (zone (net 1)', f" {part}\n (zone (net 1)")))
+    figure, = (f for f in b.stats["figures"] if f.layer == "F.Paste" and f.of == ("P1", (50.0, -50.0)))
+    assert Shape(tuple(figure.ring())).box == pytest.approx((58, -60, 60, -58), abs=.01) and figure.filled
+    assert [spot for owner, spot, *_ in b.stats["bare"] if owner == "P1"] == [pytest.approx((59, -59))]
+
+
+def test_a_land_whose_corners_nearly_coincide():
+    """Half a jumper as Altium wrote it: twice two corners lie 0.00002 mm apart."""
+    spots = """-0.978013 0.519219 -0.913497 0.578416 -0.763846 0.669361 -0.59933 0.729361 -0.426267 0.756112 -0.251312 0.748589 -0.081185 0.707075 0.077572 0.633171
+        0.218862 0.529712 0.278057 0.465196 0.278062 0.465214 0.337265 0.4007 0.428217 0.251051 0.488224 0.086533 0.514978 -0.086533 0.507455 -0.261493 0.465941 -0.43162
+        0.39203 -0.59038 0.288565 -0.731667 0.224044 -0.790859 -0.978006 0.519219""".split()
+    drawn = " ".join(f"(xy {x} {y})" for x, y in zip(spots[::2], spots[1::2]))
+    pad = PAD.format(f"(gr_poly (pts {drawn}) (width 0) (fill yes))").replace("(size 0.2 0.2)", "(size 0.702234 0.702234)").replace("rect", "circle")
+    assert polygon_area(_land(parse(pad), "", set())[0]) == pytest.approx(1.2454, abs=2e-3)
+
+
+def test_a_slot_without_copper_at_an_angle(tools, tmp_path):
+    """The mask's margin is about the slot's own sides, not about the box around it."""
+    records = _records(tools["stream"])
+    for head, fields in records:
+        if head["type"] == "PAD" and not fields["plated"]:
+            fields.update(padAngle=45, relativeAngle=0, hole={"holeType": "SLOT", "width": 70, "height": 47}, topSolderExpansion=2, bottomSolderExpansion=2,
+                          defaultPad={"padType": "OVAL", "width": 70, "height": 47})
+    easyeda_pro.pack(tmp_path / "slot.epro2", "slot", _text(records))
+    (_, _, *margins), = easyeda_pro.read_board(tmp_path / "slot.epro2").stats["bare"]
+    assert margins == pytest.approx([2 * MIL] * 2, abs=1e-5)
 
 
 def test_what_the_importer_moved_is_drawn_anew(tools, tmp_path):
@@ -638,16 +670,21 @@ def test_what_lies_on_a_layer_the_board_does_not_have_is_left_out(tools, tmp_pat
     assert copies.source.changed["tracks and areas on a copper layer the board does not have, left out"] == 2
 
 
-def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path):
-    """A one-sided board, as Sprint-Layout makes them: the importer lays the copper of its pads on the top."""
+@pytest.mark.parametrize("offset, disc", [("", 0.8), (" (offset 0 0.3)", 0.2), (" (offset 0 0.5)", 0.1 * MIL)])
+def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path, offset, disc):
+    """A one-sided board, as Sprint-Layout makes them: the importer lays the copper of its pads on the top. Where there is no
+    land the editor wants one all the same: a disc that goes with the hole."""
     drilled = '(pad "2" thru_hole circle (at 3 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")'
-    board = changed_board(tmp_path, (drilled, drilled.replace("thru_hole", "np_thru_hole").replace("*.", "B.")))
+    lower = drilled.replace("thru_hole", "np_thru_hole").replace("*.", "B.").replace("(drill 0.8)", f"(drill 0.8{offset})")
+    board = changed_board(tmp_path, (drilled, lower))
     source = read_source(board, "", tmp_path)
     assert next(p for p in source.sent.pads if (p.owner, p.number) == ("U1", "2")).layers == {1}
-    assert drilled.replace("thru_hole", "np_thru_hole") in Copies(source).files["mini.kicad_pcb"]
+    assert lower.replace("B.", "*.") in Copies(source).files["mini.kicad_pcb"]
     convert(board, tmp_path / "mini.epro2", "", kicad_cli="kicad-cli")
     back = next(p for p in easyeda_pro.read_board(tmp_path / "mini.epro2").pads if (p.owner, p.number) == ("U1", "2"))
     assert back.layers == {1} and back.hole == pytest.approx(0.8)
+    above, = (f["specialPad"][0]["pad"] for h, f in _records(easyeda_pro.stream(tmp_path / "mini.epro2")) if h["type"] == "PAD" and f["specialPad"])
+    assert above["width"] * MIL == above["height"] * MIL == pytest.approx(disc, abs=1e-5)
 
 
 def test_a_pad_has_its_own_land_on_each_side(tools, tmp_path):

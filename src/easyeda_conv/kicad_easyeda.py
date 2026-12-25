@@ -1344,9 +1344,9 @@ class Mended:
         own = math.atan2(y1 - y0, x1 - x0)
         lands, middle = _plain_lands(ours, ids, lambda p: transform(inside(p), angle=-own))
         usual = next(iter(lands.values()))
-        lands |= {layer: dict.fromkeys(("width", "height"), round(ours.hole / MIL, 5)) | {"padType": "ELLIPSE"}  # goes with the hole
-                  for layer in {min(ids), max(ids)} - lands.keys()}
         bore, at = transform(inside(ours.at), angle=-own), transform(middle, angle=own)
+        gone = round(max(ours.hole / MIL - 2 * math.dist(bore, middle), 0.1), 5)  # goes with the hole, also where that is off the middle
+        lands |= {layer: {"width": gone, "height": gone, "padType": "ELLIPSE"} for layer in {min(ids), max(ids)} - lands.keys()}
         turned = (pad["relativeAngle"] or 0) + (pad["padAngle"] or 0) - math.degrees(own)
         pad.update(centerX=round(at[0], 5), centerY=round(at[1], 5), padAngle=round(math.degrees(own) % 360, 5), relativeAngle=round(turned % 360, 5),
                    padOffsetX=round(bore[0] - middle[0], 5), padOffsetY=round(bore[1] - middle[1], 5), defaultPad=usual,

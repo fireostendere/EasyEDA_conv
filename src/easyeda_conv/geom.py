@@ -132,15 +132,16 @@ def keyholed(ring: Sequence[Point], holes: Iterable[Sequence[Point]]) -> list[Po
         for lower, upper in ((y + a * CUT, y + b * CUT) for a, b in ((1, 2), (-2, -1), (5, 6), (-6, -5), (.5, .75), (-.75, -.5))):
             if not low < lower < upper < high:
                 continue
-            (into, m), (out, n) = (max(_crossings(hole, side)) for side in (lower, upper))
-            around = [into, *[*hole[m + 1:], *hole[:m + 1]][:(n - m) % len(hole) or len(hole)], out]  # clockwise, the long way
+            (into, m), (out, last) = (max(_crossings(hole, side)) for side in (lower, upper))
+            around = [into, *[*hole[m + 1:], *hole[:m + 1]][:(last - m) % len(hole) or len(hole)], out]  # clockwise, the long way
             ends = [min(((p, k) for p, k in _crossings(ring, q[1]) if p[0] >= q[0] - 1e-9), default=None) for q in (around[0], around[-1])]
             if ends[0] is None or ends[1] is None:
                 raise ValueError("a hole that is not inside its outline")
             (into, k), (out, n) = ends[0], ends[1]
             rest = [*ring[k + 1:], *ring[:k + 1]]  # from the end of the edge the cut leaves by
             skipped = (n - k) % len(ring)
-            if all(around[0][1] - 1e-9 <= p[1] <= around[-1][1] + 1e-9 for p in rest[:skipped]):
+            passed = [*hole[last + 1:], *hole[:last + 1]][:(m - last) % len(hole)]  # a notch behind the hole's tip is copper
+            if all(around[0][1] - 1e-9 <= p[1] <= around[-1][1] + 1e-9 for p in (*rest[:skipped], *passed)):
                 ring = [out, *rest[skipped:], into, *around]
                 break
         else:
@@ -162,10 +163,11 @@ def seamed(ring: Sequence[Point], holes: Sequence[Sequence[Point]]) -> list[Poin
     for i in range(1, len(rings)):
         x, y = rings[i][starts[i]]
         met = []
-        for e in tree.query(shapely.box(x, y, right, y)):
-            j, k, a, b = edges[e]
-            if j != i and (a[1] > y) != (b[1] > y) and (at := a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) >= x - 1e-9:
-                met.append((at, j, k))
+        for above in (float.__gt__, float.__ge__):  # the second for a corner as high as the outline's own top
+            for e in () if met else tree.query(shapely.box(x, y, right, y)):
+                j, k, a, b = edges[e]
+                if j != i and above(float(a[1]), y) != above(float(b[1]), y) and (at := a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) >= x - 1e-9:
+                    met.append((at, j, k))
         if not met:
             raise ValueError("a hole that is not inside its outline")
         at, j, k = min(met)
@@ -179,63 +181,6 @@ def seamed(ring: Sequence[Point], holes: Sequence[Sequence[Point]]) -> list[Poin
                 found += [at, *whole.pop(inner), at]
         whole[i] = [*found, r[starts[i]]] if i else found
     return whole[0]
-
-
-def merged(shapes: Sequence[Sequence[Sequence[Point]]]) -> list[list[Point]]:
-    """The outlines of the area some shapes cover together: counter-clockwise around it, clockwise around holes.
-    A shape is its rings; what lies in an odd number of them belongs to it."""
-    spot = lambda p: (round(p[0], 6), round(p[1], 6))  # noqa: E731
-    lines = {(min(a, b), max(a, b)) for shape in shapes for ring in shape
-             for a, b in zip(map(spot, ring), map(spot, [*ring[1:], ring[0]]), strict=True) if a != b}
-    pieces: set[tuple[Point, Point]] = set()
-    ordered = sorted(lines)
-    cuts: dict[tuple[Point, Point], set[Point]] = {line: {*line} for line in ordered}
-    for i, (a, b) in enumerate(ordered):
-        for c, d in ordered[i + 1:]:
-            if c[0] > b[0] + 1e-6:
-                break
-            if min(c[1], d[1]) > max(a[1], b[1]) + 1e-6 or max(c[1], d[1]) < min(a[1], b[1]) - 1e-6:
-                continue
-            for p, (q, r) in ((a, (c, d)), (b, (c, d)), (c, (a, b)), (d, (a, b))):
-                if point_segment_distance(p, q, r) < 1.5e-6:
-                    cuts[q, r].add(p)
-            den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
-            if abs(den) > 1e-15:
-                t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den
-                u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den
-                if 0 <= t <= 1 and 0 <= u <= 1:
-                    p = spot((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
-                    cuts[a, b].add(p)
-                    cuts[c, d].add(p)
-    for (a, b), on in cuts.items():
-        row = sorted(on, key=lambda p: math.dist(a, p))
-        pieces |= {(min(p, q), max(p, q)) for p, q in zip(row, row[1:]) if p != q}
-
-    def covered(p: Point) -> bool:
-        return any(sum(point_in_polygon(p, ring) for ring in shape) % 2 for shape in shapes)
-
-    onward: dict[Point, list[Point]] = {}
-    for a, b in pieces:
-        step = 4e-6 / math.dist(a, b)
-        middle, side = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((a[1] - b[1]) * step, (b[0] - a[0]) * step)
-        left, right = (covered((middle[0] + s * side[0], middle[1] + s * side[1])) for s in (1, -1))
-        if left != right:
-            onward.setdefault(a if left else b, []).append(b if left else a)
-    rings: list[list[Point]] = []
-    while onward:
-        ring = [next(iter(onward))]
-        while ring[-1] in onward and (len(ring) == 1 or ring[-1] != ring[0]):
-            here = ring[-1]
-            back = math.atan2(ring[-2][1] - here[1], ring[-2][0] - here[0]) if len(ring) > 1 else 0.0
-            # where rings meet in one point each goes its own way: the sharpest turn to the right of where it came from
-            to = max(onward[here], key=lambda q: (math.atan2(q[1] - here[1], q[0] - here[0]) - back) % (2 * math.pi))
-            onward[here].remove(to)
-            if not onward[here]:
-                del onward[here]
-            ring.append(to)
-        if len(ring) > 3:
-            rings.append(ring[:-1])
-    return rings
 
 
 @dataclass(frozen=True)

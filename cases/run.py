@@ -83,6 +83,11 @@ def eagle() -> str:
     return converted("eagle-prudaq/daq-beaglebone.brd", "prudaq.epro2")
 
 
+def odb() -> str:
+    """ODB++ written by Altium Designer, 4 layers, blind and buried vias -> .eprj2: every layer the same, no DRC error"""
+    return converted("odb-wolv/odb.zip", "wolv.eprj2", 0)
+
+
 def broken() -> str:
     """A file cut off in the middle: exit 2, a message, and no file written"""
     whole, cut, out = HERE / "eagle-prudaq/daq-beaglebone.brd", OUT / "broken/cut.brd", OUT / "broken.epro2"
@@ -135,7 +140,7 @@ def back() -> str:
     return f"exit {code}, not 0" if code else "" if any(folder.rglob("*.kicad_pcb")) else "no board was written"
 
 
-CASES: dict[str, Callable[[], str]] = {f.__name__: f for f in (kicad, altium, eagle, broken, moved, imported, back)}
+CASES: dict[str, Callable[[], str]] = {f.__name__: f for f in (kicad, altium, eagle, odb, broken, moved, imported, back)}
 
 
 def own_import(tool: str, files: list[Path], out: Path) -> None:

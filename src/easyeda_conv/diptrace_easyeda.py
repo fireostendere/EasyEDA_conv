@@ -150,7 +150,14 @@ def _route(runs: list[tuple[Point, Point, float]]) -> list[Any]:
 
 
 def _ring(points: Iterable[Point]) -> list[Any]:
-    ring = list(points)
+    """An EasyEDA path of an area. With two corners a ten-thousandth of a mil apart, as the rounding of other tools leaves
+    them, the editor's DRC does not see that the area touches a pad."""
+    ring: list[Point] = []
+    for p in points:
+        if not ring or math.dist(p, ring[-1]) > 0.001 * MIL:
+            ring.append(p)
+    if len(ring) > 3 and math.dist(ring[0], ring[-1]) <= 0.001 * MIL:
+        ring.pop()
     return [_m(ring[0][0]), _m(ring[0][1]), "L", *(_m(v) for p in ring[1:] + ring[:1] for v in p)]
 
 
