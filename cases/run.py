@@ -218,8 +218,8 @@ def projects(names: list[str], own: bool, jobs: int) -> bool:
             found.append(one)
             print(one["name"], f"exit {one['exit']}", one.get("said") or f"{one['layers'] - len(one['differ'])} of {one['layers']} layers, {one['drc']} DRC errors",
                   f"| own import: {_own(one)}" if "own" in one else "", flush=True)
-    (OUT / "projects.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
-    (OUT / "projects.md").write_text(table(found), encoding="utf-8")
+            (OUT / "projects.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")  # each time: the run takes hours
+            (OUT / "projects.md").write_text(table(found), encoding="utf-8")
     good = sum(one["exit"] == 0 for one in found)
     print(f"{good} of {len(found)} projects converted with every layer the same; the table: {OUT / 'projects.md'}")
     return good == len(found)

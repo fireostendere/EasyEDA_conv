@@ -1580,5 +1580,691 @@
   "files": {
    "qa/data/eeschema/plugins/orcad/issue25502/RR_MR3610_TRANSMITTER.DSN": "2112f45294ef4bfbfc194075180d9643c6b46a5699b7c39859e1c221daaebc34"
   }
+ },
+ {
+  "name": "odb-e-book-reader",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "Alexandru730/E-book-reader",
+  "commit": "52e9467b4fd4e4a2fe9bd0787bb2902859760bce",
+  "license": "Apache-2.0",
+  "convert": [
+   "Manufacturing/BOM/CAMOutputs/ODBFiles/pcb_v20.zip"
+  ],
+  "files": {
+   "Manufacturing/BOM/CAMOutputs/ODBFiles/pcb_v20.zip": "c09c6d5c51f590ff5db344ad93202cd040cd25ae44c3fa336cfae023d318805a"
+  }
+ },
+ {
+  "name": "odb-sylionx",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "AmalRajKC/SylionX",
+  "commit": "7d152a21fd26b11f43a7651f99b121c0744703a3",
+  "license": "CERN-OHL-S-2.0",
+  "convert": [
+   "CANFD2USB_Hardware/References/LP-MSPM0G3507 Hardware Design Files/Production_Files_RevA/Project Outputs/ODB/MCU098A.tgz"
+  ],
+  "files": {
+   "CANFD2USB_Hardware/References/LP-MSPM0G3507 Hardware Design Files/Production_Files_RevA/Project Outputs/ODB/MCU098A.tgz": "59c33df8ba0c05166771b9f86386b50138b038988522c71159c912a8c4eb1bc1"
+  }
+ },
+ {
+  "name": "odb-tematsc",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "Amaliaaa07/temaTSC",
+  "commit": "49e98dede9f107662fabf8cd3eda57eb16bcff11",
+  "license": "Apache-2.0",
+  "convert": [
+   "Manufacturing/CAMOutputs/ODBFiles/gerbers.zip"
+  ],
+  "files": {
+   "Manufacturing/CAMOutputs/ODBFiles/gerbers.zip": "920e93202123458e13999df4c43da56971cd18aafb63cc2e7793ad0c2f4d367c"
+  }
+ },
+ {
+  "name": "odb-multiboard_line_follower",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Chamodh1994/MultiBoard_Line_Follower",
+  "commit": "a79533ad8c1231240ee5650ab5465da97f84c5f7",
+  "license": "MIT",
+  "convert": [
+   "01 - Main_Board/Project Outputs for 01 - Main_Board/ODB/[01]-Robot.tgz"
+  ],
+  "files": {
+   "01 - Main_Board/Project Outputs for 01 - Main_Board/ODB/[01]-Robot.tgz": "7225c130769d648a2324d0c8dfc3afe7b3074b68af958b9744f867c5ab1c2fde"
+  }
+ },
+ {
+  "name": "odb-proiect-tsc",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "Dratopia18/Proiect-TSC",
+  "commit": "6eae13cf1470833566f343bcb1cc18fbce1bd766",
+  "license": "Apache-2.0",
+  "convert": [
+   "Manufacturing/bom_tsc/CAMOutputs_style/ODBFiles/proiect_tsc_v74.zip"
+  ],
+  "files": {
+   "Manufacturing/bom_tsc/CAMOutputs_style/ODBFiles/proiect_tsc_v74.zip": "9ba01502767b8047b3ef82dc97b6f0cb87b393d02fccfab011d5ab42744e3a9b"
+  }
+ },
+ {
+  "name": "odb-rgb_led_ring_small",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "DuPPadotnet/RGB_LED_Ring_Small",
+  "commit": "9cd1ca578fb53ecacbd65e8e456fdf1bd40d0956",
+  "license": "LGPL-3.0",
+  "convert": [
+   "Hardware/ODB/EncoderRingSmall.tgz"
+  ],
+  "files": {
+   "Hardware/ODB/EncoderRingSmall.tgz": "47901bce8a90c7ca39e797b0bbeebdf5b732d87fea8c68f9b020628bc06cb5e8"
+  }
+ },
+ {
+  "name": "odb-odb2kicad",
+  "tool": "ODB++",
+  "by": "KiCad",
+  "repo": "FixturFab/ODB2kicad",
+  "commit": "ca942186d5e31c358c4cad4ab99bb88761c2f842",
+  "license": "GPL-3.0",
+  "convert": [
+   "samples/test-odb.tgz"
+  ],
+  "files": {
+   "samples/test-odb.tgz": "b5c10264dcb196ca406b8295a392c7a2c08a7789706789c5447acf59cec4a3e1"
+  }
+ },
+ {
+  "name": "odb-ina700",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Flamingo-tech/INA700",
+  "commit": "8d2544749707c3eed9bb585af181abe37a52a776",
+  "license": "AGPL-3.0",
+  "convert": [
+   "Hardware/Fabrication/ODB/INA700_DEV PCB v1.0 - ODB.tgz"
+  ],
+  "files": {
+   "Hardware/Fabrication/ODB/INA700_DEV PCB v1.0 - ODB.tgz": "763fe830c6bc4d39a6200b37bbdef6836e3549c1e76a251490635df2f538dd20"
+  }
+ },
+ {
+  "name": "odb-sdd_design",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "GauravKharge/SDD_Design",
+  "commit": "2338734c45c45455f91dd4f0defd6e144ea29d76",
+  "license": "GPL-3.0",
+  "convert": [
+   "Project Outputs for SDD_V3/ODB/sdd_v3.tgz"
+  ],
+  "files": {
+   "Project Outputs for SDD_V3/ODB/sdd_v3.tgz": "1ffc9e6db06b5eeddbfb8ccfa3d4ba4b61ef470dbe0f846b3ec26fd8195e5763"
+  }
+ },
+ {
+  "name": "odb-npoc-bb",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Global-Health-Labs/nPOC-BB",
+  "commit": "8112b26f877ef13773535167dc8ca942b8a537cc",
+  "license": "CC0-1.0",
+  "convert": [
+   "hw/alpha/ECAD/derived/ODB/GHL NAATOS Sample Prep Main Board.tgz"
+  ],
+  "files": {
+   "hw/alpha/ECAD/derived/ODB/GHL NAATOS Sample Prep Main Board.tgz": "f3a41603c2d8315f088e918adb1624de9960d224040cd86d3f2a7ff8c88fc2ae"
+  }
+ },
+ {
+  "name": "odb-vectorscope",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Hack-a-Day/Vectorscope",
+  "commit": "ea5fab24017abf67b1afa3762c5e563fb1956b0f",
+  "license": "MIT",
+  "convert": [
+   "hardware/vectorscope/ODB/vectorscope.tgz"
+  ],
+  "files": {
+   "hardware/vectorscope/ODB/vectorscope.tgz": "f046fe70a6dd48017e4bfb9a8ffc3f90832203707898559eeb51df6a57fb2cd0"
+  }
+ },
+ {
+  "name": "odb-w8gvu-offset-attenuator",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "InkRF/W8GVU-Offset-Attenuator",
+  "commit": "21485050c853bee519507cd0b6c30417f2e879c6",
+  "license": "MIT",
+  "convert": [
+   "Project Outputs for Offset_Attenuator/Fabrication/ODB/Offset_Attenuator.tgz"
+  ],
+  "files": {
+   "Project Outputs for Offset_Attenuator/Fabrication/ODB/Offset_Attenuator.tgz": "baf47af40de869d59808e4392f4b375027e357af468af5b18221cda584804c53"
+  }
+ },
+ {
+  "name": "odb-balloon_support_electronics",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "JuzzBracks/Balloon_Support_Electronics",
+  "commit": "c9e69e30b5b7942da1b7dd90f33c58a5a189a62f",
+  "license": "MIT",
+  "convert": [
+   "Power/vicor_shields/DoubleMaxi/CAMOutputs/ODBFiles/doublemaxi_shield_v4.zip"
+  ],
+  "files": {
+   "Power/vicor_shields/DoubleMaxi/CAMOutputs/ODBFiles/doublemaxi_shield_v4.zip": "5f7cfa4c60e095cec7499ab64fe5cafc302b0c161c41e7b3d0e4a96aa98c3c23"
+  }
+ },
+ {
+  "name": "odb-ebook-reader",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "Nesstle05/Ebook-Reader",
+  "commit": "8d6d38af42c04fba03770822b948d69e1fd27d8d",
+  "license": "Apache-2.0",
+  "convert": [
+   "Manufacturing/CAMOutputs/ODBFiles/tema_tsc1_v15.zip"
+  ],
+  "files": {
+   "Manufacturing/CAMOutputs/ODBFiles/tema_tsc1_v15.zip": "8d14823a9d4f47b8ae37d1172d6722d3fb4718e9e0655678a1cf0efbfa055d19"
+  }
+ },
+ {
+  "name": "odb-proiecttsc",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "VladM20/ProiectTSC",
+  "commit": "72aedb91b7f8aae3009ddd038514ad8df8ba6d5b",
+  "license": "GPL-3.0",
+  "convert": [
+   "Others/CAMOutputs/ODBFiles/inktime.zip"
+  ],
+  "files": {
+   "Others/CAMOutputs/ODBFiles/inktime.zip": "1220b2a6b488d2503a6e983ec8f87123ee8f20bc2417423c883f18adaadae916"
+  }
+ },
+ {
+  "name": "odb--mda-unity3dapp-",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "WSUCptSCapstone-S25-F25/-mda-unity3dapp-",
+  "commit": "2c594f104fa1bc59172e0052dbf220018492e7f6",
+  "license": "MIT",
+  "convert": [
+   "Altium Tests/Outputs Files/Fabrication/ODB/PWRMOD-001-RevA.tgz"
+  ],
+  "files": {
+   "Altium Tests/Outputs Files/Fabrication/ODB/PWRMOD-001-RevA.tgz": "2f791a960a05716557cc235b37be8ea17c0c901c9c306cc4d08751aabd3fdc23"
+  }
+ },
+ {
+  "name": "odb-low-cost-eeg",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "XavierAsghar/Low-Cost-EEG",
+  "commit": "3730d318a1a3474821c5ae90ad6e19aa3d7bc575",
+  "license": "GPL-3.0",
+  "convert": [
+   "Hardware/PCB_Altium_Project/Project Outputs for Low_Cost_EEG/ODB++ Files/EEG_PCB.tgz"
+  ],
+  "files": {
+   "Hardware/PCB_Altium_Project/Project Outputs for Low_Cost_EEG/ODB++ Files/EEG_PCB.tgz": "582f2209480ddc316d824d3c7f75e127c314259ae4b25390191e9de692bf25fe"
+  }
+ },
+ {
+  "name": "odb-capacitive-level-meter-sensor",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "amirmat98/Capacitive-Level-Meter-Sensor",
+  "commit": "ad7ac4105f8217a9cf84eb9befc3c689885ea948",
+  "license": "MIT",
+  "convert": [
+   "Main_PCB_V1/Project Outputs for Main_PCB/ODB/PCB4.tgz"
+  ],
+  "files": {
+   "Main_PCB_V1/Project Outputs for Main_PCB/ODB/PCB4.tgz": "691654b620f1236b4671b1b15d370ba59795fa9375a4cf846ed496ba8ce228ff"
+  }
+ },
+ {
+  "name": "odb-harsh-payload",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "andrempmattos/harsh-payload",
+  "commit": "dafb3302cd624e619023a5b517e803944e4cb5b5",
+  "license": "MIT",
+  "convert": [
+   "hardware/Output_files/ASSEMBLY_ODB/ODB++.tgz"
+  ],
+  "files": {
+   "hardware/Output_files/ASSEMBLY_ODB/ODB++.tgz": "3e8487069de87a5e102668cddd3d4a640a3b23d52af8ad9031334eecddc7b593"
+  }
+ },
+ {
+  "name": "odb-buchlabusboardpsu",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "auxren/BuchlaBusBoardPSU",
+  "commit": "acc3e4cb45c05cd341b9eaba77576b4a64f3c7bd",
+  "license": "MIT",
+  "convert": [
+   "Powered Buchla Bus Board Fab Files/ODB/Buchla6PosDist.tgz"
+  ],
+  "files": {
+   "Powered Buchla Bus Board Fab Files/ODB/Buchla6PosDist.tgz": "091f25a687e7096cb5929bfcc004a4647a42da9d600b9734b9743f9183c897da"
+  }
+ },
+ {
+  "name": "odb-soundnicer",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "auxren/SoundNicer",
+  "commit": "5249981891a4edc59590695bc1b1168eb9eb7664",
+  "license": "MIT",
+  "convert": [
+   "Sound Nicer Altium Project/Project Outputs for Free Documents/ODB/SoundNicer.tgz"
+  ],
+  "files": {
+   "Sound Nicer Altium Project/Project Outputs for Free Documents/ODB/SoundNicer.tgz": "71a1e8474a9488f2078c608d12213098a64852d44a6fb8032a8b7ebef9a3eb36"
+  }
+ },
+ {
+  "name": "odb-tripsquad",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "auxren/TripsQuad",
+  "commit": "c0c40c1b12daed5647fa098eb04c67b01eb3968f",
+  "license": "GPL-3.0",
+  "convert": [
+   "Fab Files/ODB/TripsQuad.tgz"
+  ],
+  "files": {
+   "Fab Files/ODB/TripsQuad.tgz": "4b9fedf4678c56ecc21be4651daa4f8fa37b4ebc1e5e7d36f791df521896b0ba"
+  }
+ },
+ {
+  "name": "odb-usb-uart-iso-cp2102",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "bantybanty/USB-UART-ISO-CP2102",
+  "commit": "a1b3c409dede275ab443c0961b5c67f32d76e3e5",
+  "license": "CC0-1.0",
+  "convert": [
+   "Project Outputs for USB-UART-ISO-CP2102/Fabrication Data/ODB/USB-UART-ISO-CP2102-V-1.tgz"
+  ],
+  "files": {
+   "Project Outputs for USB-UART-ISO-CP2102/Fabrication Data/ODB/USB-UART-ISO-CP2102-V-1.tgz": "a208cd70c3c408b8d6c91cdae56b0e0dc20fa813375b4648f3d4afc12286a30f"
+  }
+ },
+ {
+  "name": "odb-note-hardware",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "blues/note-hardware",
+  "commit": "1c67014b33bc4b0536b88b34217d19b18b3a3155",
+  "license": "MIT",
+  "convert": [
+   "Notecarrier-CX/v1.7/FAB/ODB/Notecarrier-CX.tgz"
+  ],
+  "files": {
+   "Notecarrier-CX/v1.7/FAB/ODB/Notecarrier-CX.tgz": "cca1195748727379716a9cdb0b4b0dee34cee828edead42a415dabc7c299a0fc"
+  }
+ },
+ {
+  "name": "odb-babylogger",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "bootphon/Babylogger",
+  "commit": "d266ad5486e19b8869af21b6dcbb408dd0e0ff56",
+  "license": "MIT",
+  "convert": [
+   "src/babylogger_fabrication_files/fab_files/ODB++/PCB_ENU-MIC-PRO2_PCB.tgz"
+  ],
+  "files": {
+   "src/babylogger_fabrication_files/fab_files/ODB++/PCB_ENU-MIC-PRO2_PCB.tgz": "7f941e60173d33931107a44ad0bddafde259b98cb56bde3902a527cb0b37ae67"
+  }
+ },
+ {
+  "name": "odb-electronics-merit-badge-kit",
+  "tool": "ODB++",
+  "by": "DipTrace",
+  "repo": "colbsa/Electronics-Merit-Badge-Kit",
+  "commit": "6b643d32f4a066edee7a3e90ada72ef6a4d5000c",
+  "license": "CERN-OHL-S-2.0",
+  "convert": [
+   "Production/ODB++/rfsr_electronicsmeritbadgekit-pcb_v1.0.0.zip"
+  ],
+  "files": {
+   "Production/ODB++/rfsr_electronicsmeritbadgekit-pcb_v1.0.0.zip": "78a288980dfe0e9442e0676840e9e76a1fe4bae4e1785d9b8f69eb064709829e"
+  }
+ },
+ {
+  "name": "odb-50_google_x-amber",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "ep-infosec/50_google_x-amber",
+  "commit": "8c61ee67c41ce66d47570ee9cf6b28499b7a3da5",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/electronic/bioamp/gerbers/OUTPUTS/650-02461-01/ODB/650-02461-01_ODB.tgz"
+  ],
+  "files": {
+   "hardware/electronic/bioamp/gerbers/OUTPUTS/650-02461-01/ODB/650-02461-01_ODB.tgz": "48e2e379d5f1644268aaab6e7523d155dd6ba343fd8774b454f7227329cfbe88"
+  }
+ },
+ {
+  "name": "odb-riley_arminor_2022",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "fontysrobotics/Riley_ARMinor_2022",
+  "commit": "5a54b79fe8f9fc5f392b4f84e808c6ab266dac6e",
+  "license": "Apache-2.0",
+  "convert": [
+   "electrical/RILey-PCB_V2.0/RILey-PCB_V2.0-ODB++.tgz"
+  ],
+  "files": {
+   "electrical/RILey-PCB_V2.0/RILey-PCB_V2.0-ODB++.tgz": "5996ab72fa8f9ef31d2fda27aa0feb94ad2a680a26f251f8b82b9ea0b82823c9"
+  }
+ },
+ {
+  "name": "odb-e-book_tsc",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "gabruellita/E-book_TSC",
+  "commit": "7f0bb89fdf35dfbda00c6922073028f8155304f0",
+  "license": "Apache-2.0",
+  "convert": [
+   "Manufacturing/BofM/CAMOutputs/ODBFiles/schematic_tema_tsc_v31.zip"
+  ],
+  "files": {
+   "Manufacturing/BofM/CAMOutputs/ODBFiles/schematic_tema_tsc_v31.zip": "25dc669f5f443963418255adddb18736dfa5467ec501689927ba697d85df7188"
+  }
+ },
+ {
+  "name": "odb-supercon_2022",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "jcstill/supercon_2022",
+  "commit": "779fd5992e31658631854ddc64632a4181d84e17",
+  "license": "GPL-3.0",
+  "convert": [
+   "documents/Expansion_Board_PCB_Outputs/ODB/Expansion.tgz"
+  ],
+  "files": {
+   "documents/Expansion_Board_PCB_Outputs/ODB/Expansion.tgz": "bd052d01fa2ad7918772754af6cf2072f66078ba47821a87e47cec13da597999"
+  }
+ },
+ {
+  "name": "odb-hw-0004",
+  "tool": "ODB++",
+  "by": "Xpedition",
+  "repo": "jgrobis/HW-0004",
+  "commit": "44fd96ba3582c72295f5a7af1ff790ba211e94db",
+  "license": "MIT",
+  "convert": [
+   "HARDWARE/NIXIE_PCB/ODBpp/HW-0004_B.tgz"
+  ],
+  "files": {
+   "HARDWARE/NIXIE_PCB/ODBpp/HW-0004_B.tgz": "3fe539702e91f02b1d24f510c7b4829cea861719e862bb293c9f9f9a3c0f4562"
+  }
+ },
+ {
+  "name": "odb-hydrocontrollerv5.0",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "kawasakizx10rr/HydroControllerV5.0",
+  "commit": "084470be859068e0819f4bb95837924b276d111d",
+  "license": "Apache-2.0",
+  "convert": [
+   "PCB/PCB/ODB/PCB1.tgz"
+  ],
+  "files": {
+   "PCB/PCB/ODB/PCB1.tgz": "5fa5c5553786bf949a4149116b0c76fec15cdb47626f1bbf7717ad93c633e9f8"
+  }
+ },
+ {
+  "name": "odb-heard",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "luciobaiocchi/heard",
+  "commit": "26131b3f9f287cdc6eb39a92b75a5e18f8c9a8b5",
+  "license": "Apache-2.0",
+  "convert": [
+   "PCB V1/ODB++ FILES/PCB2.tgz"
+  ],
+  "files": {
+   "PCB V1/ODB++ FILES/PCB2.tgz": "5630c482c288bfe2a5d6405acf8141683c20379b2b0dac83541bbbbd4e90f1f0"
+  }
+ },
+ {
+  "name": "odb-incunest",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "medicalopenworld/IncuNest",
+  "commit": "d124d5900adbe0b31bbeda7e7635407f8c23a8d2",
+  "license": "MIT",
+  "convert": [
+   "Hardware/Electronics/Motherboard/Project Outputs for IncuNest/V19_A/ODB/Motherboard.tgz"
+  ],
+  "files": {
+   "Hardware/Electronics/Motherboard/Project Outputs for IncuNest/V19_A/ODB/Motherboard.tgz": "873f25e829aea2d7650dd2d2e3b00a559bf66a3da50b2f94614c566ef56681a4"
+  }
+ },
+ {
+  "name": "odb-stm32g4-drv8301-foc",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "michaelchemic/STM32G4-DRV8301-FOC",
+  "commit": "752f895f09e1b421cc71a02ab69b4d7ed259ab68",
+  "license": "MIT",
+  "convert": [
+   "Hardware/BOOSTXL-DRV8301 Hardware Files/BOOSTXL-DRV8301_ODB.zip"
+  ],
+  "files": {
+   "Hardware/BOOSTXL-DRV8301 Hardware Files/BOOSTXL-DRV8301_ODB.zip": "7b09a1818a3f0d1233fdb154641cbe0f4f76388f52ac98addf3c1d9e063ef637"
+  }
+ },
+ {
+  "name": "odb-fri3d_sweet4x4",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "phyx-be/Fri3d_Sweet4x4",
+  "commit": "ae987c0e81a499516592576fa6504b6a8b4f5f50",
+  "license": "MIT",
+  "convert": [
+   "design/Sweet4x4_02/OUTPUT/ODB/Sweet4x4_02.tgz"
+  ],
+  "files": {
+   "design/Sweet4x4_02/OUTPUT/ODB/Sweet4x4_02.tgz": "0f242d9fcfd7167239a1ea790fd05c6c8abf74a8e75fd5bd4c45052214d07053"
+  }
+ },
+ {
+  "name": "odb-lana_tny",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "phyx-be/LANA_TNY",
+  "commit": "1bb542f872e45977be59d3bdae556055c74c8bfe",
+  "license": "MIT",
+  "convert": [
+   "LANA_TNY_00/OUTPUT/ODB/LANA_TNY_00.tgz"
+  ],
+  "files": {
+   "LANA_TNY_00/OUTPUT/ODB/LANA_TNY_00.tgz": "df1aad5e6c42d40c8c9037b3219d588f3b2a6b69dbf7925c77c9399aca063255"
+  }
+ },
+ {
+  "name": "odb-mini_segway",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "pichim/Mini_Segway",
+  "commit": "5d6644408e9b88c26a571b60cf5ab0d8cd584bf1",
+  "license": "GPL-3.0",
+  "convert": [
+   "docs/segway_charging_board/Project Outputs/Fabrication/ODB/Segway_Charging_Board_V1.0.tgz"
+  ],
+  "files": {
+   "docs/segway_charging_board/Project Outputs/Fabrication/ODB/Segway_Charging_Board_V1.0.tgz": "89025dcaecd1201651a4828f68c5c3915e6c289715cfcdd8462459e418d5e08d"
+  }
+ },
+ {
+  "name": "odb-casa0022-water-scout",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "satria-mitra/CASA0022-Water-Scout",
+  "commit": "9dc29b4d0b1d8e72182d38ce6afd9da1c9c11042",
+  "license": "MIT",
+  "convert": [
+   "Schematics/CAMOutputs/ODBFiles/water_height_monitoring_system_v12.zip"
+  ],
+  "files": {
+   "Schematics/CAMOutputs/ODBFiles/water_height_monitoring_system_v12.zip": "717b7c390427f6d7a2ddb360a22c8cfc6ba2e82e6f1cc99fb3144d69207544e6"
+  }
+ },
+ {
+  "name": "odb-friedman-hueske-2020",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "sdrammis/Friedman-Hueske-2020",
+  "commit": "16a383aac7697bccc9b7bcb5b394b4961093bd5c",
+  "license": "MIT",
+  "convert": [
+   "circuit_arduino-hardware_behavior_apparatus/Released/ODB/PCB1.tgz"
+  ],
+  "files": {
+   "circuit_arduino-hardware_behavior_apparatus/Released/ODB/PCB1.tgz": "d6f9bda0fcedd85092e4b67c4f0db0bb8336c7b904ccc6df1225c7764c0cf1a8"
+  }
+ },
+ {
+  "name": "odb-daughterboards",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "spacelab-ufsc/daughterboards",
+  "commit": "f2b8268eb6401529ba5fe190cf1aaaa260a7ff0c",
+  "license": "GPL-3.0",
+  "convert": [
+   "Memory_Expansion_Daughter_Board/hardware/Output_files/ODB++ Files/DB_Memory.tgz"
+  ],
+  "files": {
+   "Memory_Expansion_Daughter_Board/hardware/Output_files/ODB++ Files/DB_Memory.tgz": "dd85c8cc7f799aeb98fea730a279f7bfb4afddd45ceff8c2866bdb1bc75326af"
+  }
+ },
+ {
+  "name": "odb-electrosteel_embedded",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion",
+  "repo": "spiricom/Electrosteel_embedded",
+  "commit": "a7ea0cd6ae62d5c8d663c7c9a87fb2bb790c8f31",
+  "license": "MIT",
+  "convert": [
+   "EAGLE_files/cam/CAMOutputs/ODBFiles/electrosteel2020_10_arrange6_newstringconnector_2_v9.zip"
+  ],
+  "files": {
+   "EAGLE_files/cam/CAMOutputs/ODBFiles/electrosteel2020_10_arrange6_newstringconnector_2_v9.zip": "aeff633aa8b1b57c6afd1b4c1006bce2659a9d375c9a8915ffeb97f5b05d8753"
+  }
+ },
+ {
+  "name": "odb-liquid-router",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "subutai-attic/liquid-router",
+  "commit": "64defac8b8da33e05e30e5c7b7b3699a1ac96c07",
+  "license": "MIT",
+  "convert": [
+   "PCB/Manufacturing/ODB++/PCB.tgz"
+  ],
+  "files": {
+   "PCB/Manufacturing/ODB++/PCB.tgz": "2ac687d483285d27267d87a252c6b712cc18fb4d19672220132f9f525a1e39b6"
+  }
+ },
+ {
+  "name": "odb-quench_fmc_dac",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "tiqi-group/quench_fmc_dac",
+  "commit": "d1b35176c9bb81cb4e6cb41e24d9134cbbf8e17d",
+  "license": "CERN-OHL-W-2.0",
+  "convert": [
+   "Rev1/_Project_Output/10_ODB++/QUENCH-A.zip"
+  ],
+  "files": {
+   "Rev1/_Project_Output/10_ODB++/QUENCH-A.zip": "fe4b4e1be8f13d62ca344dea2fc3a022ef86d16766b3af5dc63132bc171a1025"
+  }
+ },
+ {
+  "name": "odb-mk64f-platform",
+  "tool": "ODB++",
+  "by": "Cadence Allegro",
+  "repo": "whutddk/MK64F-platform",
+  "commit": "e1c621d24e3b92de2cef457410ae4b40ca59c61e",
+  "license": "Apache-2.0",
+  "convert": [
+   "doc/referDoc/K64-tower/TWR-ELEV Primary (700-26006 RevC)/ODB-26006_F.tgz"
+  ],
+  "files": {
+   "doc/referDoc/K64-tower/TWR-ELEV Primary (700-26006 RevC)/ODB-26006_F.tgz": "c3068e6c167f6e751d19ccb9e59d967957fd616f0e1cee5bb9e4a1be2b8de5d5"
+  }
+ },
+ {
+  "name": "odb-wolv",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "wolvwatch/wolv",
+  "commit": "818b1b9c7944c09158579de924da8713d8dc9c17",
+  "license": "MIT",
+  "convert": [
+   "Hardware/SmartWatch/output/ODB/odb.zip"
+  ],
+  "files": {
+   "Hardware/SmartWatch/output/ODB/odb.zip": "47b0fab95de079b9e7ba7b1bad03c4aab4053a96c3a0a09c5320f2f5c2645c21"
+  }
+ },
+ {
+  "name": "odb-ai-meter",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "ximtech/ai-meter",
+  "commit": "48e7643586860c21925f2264b75cabbd86e43fe0",
+  "license": "MIT",
+  "convert": [
+   "esp32-cam/Fabrication Files/ODB/PCB.tgz"
+  ],
+  "files": {
+   "esp32-cam/Fabrication Files/ODB/PCB.tgz": "188f357bb783bfee85b326becda908a05176f15b6c2f8c61fcdb3a27e35ae53c"
+  }
+ },
+ {
+  "name": "odb-salt-energy",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "ximtech/salt-energy",
+  "commit": "b640b63eb0197ce18c09caea390915c5d27084f0",
+  "license": "MIT",
+  "convert": [
+   "lampyrida-led-lamp/altium/Fabrication Files/ODB/PCB.tgz"
+  ],
+  "files": {
+   "lampyrida-led-lamp/altium/Fabrication Files/ODB/PCB.tgz": "b6ac719d0912e0ffe665cc01b5e51ef5c4321bcdd6ddea63923fe1ae9e92dcc4"
+  }
+ },
+ {
+  "name": "odb-iss396-junior-project",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "yassinmtibaa/ISS396-Junior-Project",
+  "commit": "164853ef6509e3cc390f51194ab3fe9d853d6974",
+  "license": "MIT",
+  "convert": [
+   "Docs/PCB_Designe/Manufacturing files/ODB/PCB1.tgz"
+  ],
+  "files": {
+   "Docs/PCB_Designe/Manufacturing files/ODB/PCB1.tgz": "ba170ab4215b44df0bd896c3dbebd57288fefd75dba8d657b73f91bb958b3984"
+  }
  }
 ]
