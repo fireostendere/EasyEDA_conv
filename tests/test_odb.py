@@ -164,7 +164,11 @@ def test_what_altium_lists_and_draws_beside_the_board(tmp_path):
     assert [layer.name for layer in job.copper] == ["top", "bot"] and any(said.endswith("profile): mid") for said in job.odd)
     lines = [[f.runs[0][:2] for f in layer.features if f.kind == "line"][-2:] for layer in job.layers if layer.kind != "DRILL"]
     mark, edge = ((4, 1), (5, 1)), ((0, 10), (20, 10))
-    assert lines == [[mark, edge], [((5, 6), (10, 6)), mark], [mark]] and job.odd["lines drawn on every layer alike, off the board or along its edge, left out"] == 2
+    said = "things drawn on every layer alike, a frame or the board's edge, left out"
+    assert lines == [[mark, edge], [((5, 6), (10, 6)), mark], [mark]] and job.odd[said] == 2
+    files |= {"matrix/matrix": files["matrix/matrix"] + row % (0, "SILK_SCREEN", "SST"), "steps/pcb/layers/sst/features": "UNITS=MM\n$9 r100\nL 0 0 20 0 9 P 0\nL 30 0 30 5 9 P 0\nL 4 1 5 1 9 P 0\n"}
+    job = odb.read(zipped(tmp_path / "silk.zip", files))
+    assert job.odd[said] == 3 and all(f.covers.is_empty for f in job.layers[0].features)  # on the silkscreen too, the mark is no copper either
 
 
 def test_what_cannot_be_read_is_said(tmp_path):

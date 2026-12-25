@@ -49,7 +49,7 @@ SENTENCES = {
     "pins without copper, left out": "没有铜皮的引脚，已省略",
     "the job has no outline of the board, so none is drawn": "生产文件中没有板框，因此没有绘制",
     "cut-outs of which only the milled path is there: its line is taken for their edge": "只给出铣削路径的挖槽：以路径线作为槽的边缘",
-    "lines drawn on every layer alike, off the board or along its edge, left out": "每一层都画有的相同线条（板外图框或板边线），已省略",
+    "things drawn on every layer alike, a frame or the board's edge, left out": "每一层都画有的相同图形（图框、标题栏或板边线），已省略",
     "copper layers drawn in the negative: the board without what is drawn there": "负片铜层：按“板框减去图形”还原为铜皮",
     "thin lines on a milling layer that enclose nothing, left out": "铣削层上没有围成区域的细线，已省略",
     "nets of the board that join the same pins as a net of the sheets under another name: they have that name":

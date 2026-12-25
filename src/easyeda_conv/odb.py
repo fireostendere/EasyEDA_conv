@@ -625,21 +625,24 @@ def _mill(job: Job) -> None:
 
 
 def _trim(job: Job, board: BaseGeometry, planes: list[str]) -> None:
-    """Leave out the lines Altium can add to every layer alike, copper and mask and silkscreen: the frame of a sheet, the board's edge."""
+    """Leave out what Altium can add to every layer alike, copper and mask and silkscreen: the frame and title of a sheet, the
+    board's edge. Without a silkscreen, where a land may lie on all layers too, only what is off the board or along its edge."""
     edge = board.boundary.buffer(SPOT)
     shapely.prepare([board, edge])
     layers = [layer for layer in job.layers if layer.kind in (*COPPER, *SIDES) and layer.name not in planes]
-    alike: dict[object, list[tuple[Layer, int]]] = defaultdict(list)
+    silk = any(layer.kind == "SILK_SCREEN" for layer in layers)
+    alike: dict[bytes, list[tuple[Layer, int]]] = defaultdict(list)
     for layer in layers:
         for nth, f in enumerate(layer.features):
-            if f.kind == "line" and (layer.name, nth) not in job.owners:
-                alike[f.runs, f.pen].append((layer, nth))
-    for (runs, _), places in alike.items():
-        line = shapely.LineString(line_of(runs))
-        if len({layer.name for layer, _ in places}) == len(layers) and (edge.covers(line) or not board.intersects(line)):
+            if (layer.name, nth) not in job.owners and not f.covers.is_empty:
+                alike[f.covers.wkb].append((layer, nth))
+    for places in alike.values():
+        f = places[0][0].features[places[0][1]]
+        if len({layer.name for layer, _ in places}) == len(layers) and (
+                silk or not board.intersects(f.covers) or f.kind == "line" and edge.covers(shapely.LineString(line_of(f.runs)))):
             for layer, nth in places:
                 layer.features[nth] = replace(layer.features[nth], kind="area", area=shapely.MultiPolygon())  # the others keep their numbers
-            job.odd["lines drawn on every layer alike, off the board or along its edge, left out"] += 1
+            job.odd["things drawn on every layer alike, a frame or the board's edge, left out"] += 1
 
 
 def _adopt(job: Job) -> None:
