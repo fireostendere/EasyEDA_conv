@@ -83,7 +83,7 @@ def _value(words: str, given: dict[str, float]) -> float:
     return float(eval(said, {"__builtins__": {}}))  # noqa: S307 - digits, signs and brackets alone
 
 
-def _macro(form: list[str], sizes: list[float]) -> list[Ring]:
+def _macro(form: list[str], sizes: list[float], unit: float) -> list[Ring]:
     given, rings = {str(i): v for i, v in enumerate(sizes, 1)}, []
     for part in form:
         if part.startswith("$"):
@@ -96,10 +96,11 @@ def _macro(form: list[str], sizes: list[float]) -> list[Ring]:
         if kind == 7 or not numbers[0]:
             raise ValueError("an aperture that takes away copper")
         n = numbers[1:]
+        last = {1: 3, 4: 1 + 2 * (int(n[0]) + 1), 5: 4, 21: 4, 22: 4}.get(kind, 5)  # behind the lengths stands an angle
+        n = [v * unit if (kind in (4, 5)) <= i < last else v for i, v in enumerate(n)]  # and before those of 4 and 5 a count
         if kind == 1:
             rings.append(_turned(_disc((n[1], n[2]), n[0] / 2), n[3] if len(n) > 3 else 0.0))
         elif kind == 4:
-            last = 1 + 2 * (int(n[0]) + 1)
             rings.append(_turned(list(zip(n[1:last:2], n[2:last:2])), n[last] if len(n) > last else 0.0))
         elif kind == 5:
             rings.append(_turned([(n[1] + n[3] / 2 * math.cos(2 * math.pi * i / n[0]), n[2] + n[3] / 2 * math.sin(2 * math.pi * i / n[0]))
@@ -113,11 +114,12 @@ def _macro(form: list[str], sizes: list[float]) -> list[Ring]:
     return rings
 
 
-def _flash(form: str, sizes: list[float], macros: dict[str, list[str]]) -> list[Ring]:
+def _flash(form: str, sizes: list[float], macros: dict[str, list[str]], unit: float) -> list[Ring]:
     if form in macros:
-        return _macro(macros[form], sizes)
+        return _macro(macros[form], sizes, unit)
     if len(sizes) > {"C": 1, "R": 2, "O": 2, "P": 3}.get(form, 0):
         raise ValueError(f"an aperture {form} with a hole")
+    sizes = [v * unit if form != "P" or not i else v for i, v in enumerate(sizes)]
     if form == "C":
         return [_disc((0.0, 0.0), sizes[0] / 2)]
     if form == "R":
@@ -209,7 +211,7 @@ def rings_of(text: str, pen: float | None = None) -> Iterator[tuple[bool, Ring]]
             if tool not in tools:
                 raise ValueError(f"the aperture D{tool}, which the file does not say the form of")
             form, given = tools[tool]
-            sizes = given if form in macros and unit == 1.0 else [v * unit for v in given]
+            sizes = [v * unit for v in given]
             if act == "1":
                 run = path(at, there, aside)
                 for a, b in zip(run, run[1:]):
@@ -221,7 +223,7 @@ def rings_of(text: str, pen: float | None = None) -> Iterator[tuple[bool, Ring]]
                         raise ValueError(f"a line drawn with an aperture {form}")
             else:
                 if tool not in known:
-                    known[tool] = _flash(form, sizes, macros)
+                    known[tool] = _flash(form, given, macros, unit)
                 for ring in known[tool]:
                     yield dark, [(x + there[0], y + there[1]) for x, y in ring]
         at = there

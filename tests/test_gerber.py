@@ -3,6 +3,7 @@
 import math
 
 import pytest
+import shapely
 
 from easyeda_conv import gerber
 
@@ -26,6 +27,15 @@ def test_apertures_of_every_form():
     assert mine.area == pytest.approx(3 + math.pi, abs=3e-3) and mine.bounds == pytest.approx((-0.5, -1.5, 6, 1.5))
     corner = gerber.picture(f"{HEAD}%AMTri*4,1,3,0,0,2,0,0,2,0,0,0*%\n%ADD13Tri*%\nD13*\n{b}D03*\nM02*")
     assert corner.area == pytest.approx(2) and corner.bounds == pytest.approx((10, 0, 12, 2))
+
+
+def test_apertures_in_inches():
+    """Altium writes a rounded land as a macro, with the sizes in it as the file counts."""
+    form = "%AMRound*21,1,0.0217,0.0276,0,0,90.0*21,1,0.0178,0.0315,0,0,90.0*1,1,0.0039,0.0138,0.0089*1,1,0.0039,0.0138,-0.0089*1,1,0.0039,-0.0138,-0.0089*1,1,0.0039,-0.0138,0.0089*%"
+    made = gerber.picture(f"%FSLAX24Y24*%\n%MOIN*%\n{form}\n%ADD10Round*%\n%ADD11P,0.1X4X45*%\nD10*\nX0Y0D03*\nD11*\nX10000Y0D03*\nM02*")
+    land, square = sorted(shapely.get_parts(made), key=lambda part: part.bounds)
+    assert land.bounds == pytest.approx((-0.4, -0.2756, 0.4, 0.2756), abs=1e-3) and land.area == pytest.approx(0.8 * 0.5512 - (4 - math.pi) * 0.05 ** 2, abs=2e-3)
+    assert square.area == pytest.approx(2.54 ** 2 / 2)
 
 
 def test_areas_with_arcs_and_what_is_taken_away():
