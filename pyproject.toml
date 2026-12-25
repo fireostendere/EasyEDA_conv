@@ -9,7 +9,7 @@ description = "Projects of other PCB tools as EasyEDA Pro projects, read back an
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-dependencies = ["olefile>=0.47,<1", "shapely>=2,<3"]
+dependencies = ["nodejs-wheel-binaries>=22", "olefile>=0.47,<1", "shapely>=2,<3"]
 
 [project.scripts]
 easyeda-conv = "easyeda_conv.cli:main"

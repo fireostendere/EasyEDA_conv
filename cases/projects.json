@@ -1,0 +1,1584 @@
+[
+ {
+  "name": "rp2040-dmxsun-00",
+  "tool": "KiCad",
+  "repo": "OpenLightingProject/rp2040-dmxsun",
+  "commit": "f3b1749c982da85770dc9a11eada035404edc25d",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/baseboard_2slots/baseboard_2slots.kicad_pcb"
+  ],
+  "files": {
+   "hardware/baseboard_2slots/baseboard_2slots.kicad_pcb": "4348bca45e3b3f11c724a74b0a7e187198f7188fc53a2e79b1ce75921ee016c4",
+   "hardware/baseboard_2slots/baseboard_2slots.kicad_pro": "36a4db01813de2e291010566c3564d58be6a4c2d7aeba52679ce4fd7de7285bb",
+   "hardware/baseboard_2slots/baseboard_2slots.kicad_sch": "1315507ac444ebcd32ec5cb7b0311de89f86a88adad1d077936fdaccd3967907"
+  }
+ },
+ {
+  "name": "rp2040-dmxsun-01",
+  "tool": "KiCad",
+  "repo": "OpenLightingProject/rp2040-dmxsun",
+  "commit": "f3b1749c982da85770dc9a11eada035404edc25d",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/ioboard_2ports_rdm_isolated/ioboard_2ports_rdm_isolated.kicad_pcb"
+  ],
+  "files": {
+   "hardware/ioboard_2ports_rdm_isolated/ioboard_2ports_rdm_isolated.kicad_pcb": "6e8f9d86923765e435af701bbf0b8b92e2b3ddac5852540eb147ecb52e020283",
+   "hardware/ioboard_2ports_rdm_isolated/ioboard_2ports_rdm_isolated.kicad_pro": "7b3963c7fcedfc9d843e79214ea8bad217d5c396e3f71581409f8a406220f02c",
+   "hardware/ioboard_2ports_rdm_isolated/ioboard_2ports_rdm_isolated.kicad_sch": "91c9b80f45f4bb310e87968fc720e76be947dca620e4d78605cc0d07933b441b"
+  }
+ },
+ {
+  "name": "rp2040-dmxsun-02",
+  "tool": "KiCad",
+  "repo": "OpenLightingProject/rp2040-dmxsun",
+  "commit": "f3b1749c982da85770dc9a11eada035404edc25d",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pcb"
+  ],
+  "files": {
+   "hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pcb": "b03f66e4ca012712cbd66abf7f4e7f31da95760db262c832e4d9cc7d5a2a5c8f",
+   "hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_pro": "38b94e3f495dbc7e03a2d28ead34373b071c4ba1e3a77f304e3e3d89ba740bf1",
+   "hardware/ioboard_4ports_isolated/ioboard_4ports_isolated.kicad_sch": "3cdc3e1f59b4173f69ad2560a55d3a85af663a64f23907a32b45f26113986d30"
+  }
+ },
+ {
+  "name": "rs485-moist-se-03",
+  "tool": "KiCad",
+  "repo": "Miceuz/rs485-moist-sensor",
+  "commit": "8cba0cd29e35b25de832e92b6521192ec9c6ec69",
+  "license": "Apache-2.0",
+  "convert": [
+   "rs485-moist-sensor.kicad_pcb"
+  ],
+  "files": {
+   "rs485-moist-sensor.kicad_pcb": "b299eb419f4e482894f7c5d68ab8fc4604d2d8311784270ae222486c08b4846b",
+   "rs485-moist-sensor.kicad_pro": "6958d844fad57193467cc00ec0038b788817120fff189b606f62dd4cdfbe1f5d",
+   "rs485-moist-sensor.kicad_sch": "ae5e98f6a96a110980fc57920d457f0a57881a1e3f8c19ae2153ab431784d8c1"
+  }
+ },
+ {
+  "name": "FunBox-04",
+  "tool": "KiCad",
+  "repo": "GuitarML/FunBox",
+  "commit": "c0409dde8e381027688f3cc212951c605247a18f",
+  "license": "MIT",
+  "convert": [
+   "hardware/funbox_v1/funbox.kicad_pcb"
+  ],
+  "files": {
+   "hardware/funbox_v1/funbox.kicad_pcb": "17f602431a821f73d601b8e253482f0571955fc510c9996d5461b2072f5887e8",
+   "hardware/funbox_v1/funbox.kicad_pro": "c750f2d56c693d5d2d0c6711151b7bd53d8b0b5f44b307c08178bf57c3f9920b",
+   "hardware/funbox_v1/funbox.kicad_sch": "dc529fff4d2e36d91f9778490339d0b848ae716ffd131a0b5e23746cf19a1326"
+  }
+ },
+ {
+  "name": "FunBox-05",
+  "tool": "KiCad",
+  "repo": "GuitarML/FunBox",
+  "commit": "c0409dde8e381027688f3cc212951c605247a18f",
+  "license": "MIT",
+  "convert": [
+   "hardware/funbox_v2_midi/funbox_v2.kicad_pcb"
+  ],
+  "files": {
+   "hardware/funbox_v2_midi/AudioBuffers.kicad_sch": "f57ae0f66734178e54c0c1f92b136225fb9f8c0283ed74bc2fdc1bd8e47f7aa1",
+   "hardware/funbox_v2_midi/Midi.kicad_sch": "711a86e65723b052adb2973b53d190ae2e462bc86a3f539b427e1ef1e677cd92",
+   "hardware/funbox_v2_midi/Midi_InOut.kicad_sch": "4cfe2d74b341ad09a6e232cd9a2a12579924d9958f5ca62cfb46a405c92502e1",
+   "hardware/funbox_v2_midi/Power.kicad_sch": "1a7aaf0c7201f90b99ce2e8aeb374809d505cceaa082fc91322f9bcc6c6ba4da",
+   "hardware/funbox_v2_midi/funbox_v2.kicad_pcb": "728d1c1eafacd29c1e911aa4f72d777432b8463cf7fb246cf50ba2565cb79da4",
+   "hardware/funbox_v2_midi/funbox_v2.kicad_pro": "1edee430f7275c77d55a3bfae8c2e375bf3f868dd14e6c6ca8bfeaad74e4722f",
+   "hardware/funbox_v2_midi/funbox_v2.kicad_sch": "b0abaaf4a08e33dc2d6f42baadaf6ce905750caece6f4b2487311c0654c6ec4e"
+  }
+ },
+ {
+  "name": "FunBox-06",
+  "tool": "KiCad",
+  "repo": "GuitarML/FunBox",
+  "commit": "c0409dde8e381027688f3cc212951c605247a18f",
+  "license": "MIT",
+  "convert": [
+   "hardware/funbox_v3_midi_exp/funbox_v3.kicad_pcb"
+  ],
+  "files": {
+   "hardware/funbox_v3_midi_exp/AudioBuffers.kicad_sch": "f11906ae4fd831c4e38f87e4ede1593616b3940afd8596ec1fe3c94a898427e5",
+   "hardware/funbox_v3_midi_exp/Midi.kicad_sch": "d9862d25c1295965e9e85b95130c10eccfbccb5c3fcdc2445397fec1d58a6ad6",
+   "hardware/funbox_v3_midi_exp/Midi_InOut.kicad_sch": "4cfe2d74b341ad09a6e232cd9a2a12579924d9958f5ca62cfb46a405c92502e1",
+   "hardware/funbox_v3_midi_exp/Power.kicad_sch": "03f979e0c1902b2777c42e75f35335837ab0c962b3f428e82fbb47ede0836b6b",
+   "hardware/funbox_v3_midi_exp/funbox_v3.kicad_pcb": "9217131ebf5825c313e56dbe0c9f1cfaf65992124f59f6b5a638e85d9b02ede5",
+   "hardware/funbox_v3_midi_exp/funbox_v3.kicad_pro": "35ad5ac70455e887e9fa120fa58f01527dc0f3a5399eacc7a30dce42e40a29d0",
+   "hardware/funbox_v3_midi_exp/funbox_v3.kicad_sch": "8e1376ff2ccd3643090a41e4643a968807e872df80b35f5fa6f73b6ff9ee9c92"
+  }
+ },
+ {
+  "name": "mikoto-07",
+  "tool": "KiCad",
+  "repo": "zhiayang/mikoto",
+  "commit": "86318f6c69495b8308354b6393d85229177b26ae",
+  "license": "Apache-2.0",
+  "convert": [
+   "mikoto.kicad_pcb"
+  ],
+  "files": {
+   "flashbed/mikoto-flashbed.kicad_pro": "15851bc13d166e57194ec9378f13cf75f43550d603b2ebabf3d2d71454073a73",
+   "flashbed/mikoto-flashbed.kicad_sch": "560ba46c7ec0b3eac587afb499d04dddcdf220f411d2f66592decace35708213",
+   "mikoto.kicad_pcb": "6ebffedcfff4d72b975395318207c9c282b335294b074108e8a3272b0d5bc31a",
+   "mikoto.kicad_pro": "64d9b2af55a31e62a0722d106fcc82d8e1d3c8309be2d32cb616857f37c4c117",
+   "mikoto.kicad_sch": "f6b7eaf6b670dfc1e6da778fea3700b7a27b0f05e52593459fca52ca8de02c82"
+  }
+ },
+ {
+  "name": "mikoto-08",
+  "tool": "KiCad",
+  "repo": "zhiayang/mikoto",
+  "commit": "86318f6c69495b8308354b6393d85229177b26ae",
+  "license": "Apache-2.0",
+  "convert": [
+   "flashbed/mikoto-flashbed.kicad_pcb"
+  ],
+  "files": {
+   "flashbed/mikoto-flashbed.kicad_pcb": "de598cd57fbbc902ff2185959b8de334b1611cff0d82e3c406177a2d569b0627",
+   "flashbed/mikoto-flashbed.kicad_pro": "15851bc13d166e57194ec9378f13cf75f43550d603b2ebabf3d2d71454073a73",
+   "flashbed/mikoto-flashbed.kicad_sch": "560ba46c7ec0b3eac587afb499d04dddcdf220f411d2f66592decace35708213"
+  }
+ },
+ {
+  "name": "nyan-keys-hard-09",
+  "tool": "KiCad",
+  "repo": "portlandhodl/nyan-keys-hardware",
+  "commit": "5a2db5bb63597fcd9e9882b24104364cc11321c0",
+  "license": "Apache-2.0",
+  "convert": [
+   "board_files/nyan_keys_v09a/nyan_keys.kicad_pcb"
+  ],
+  "files": {
+   "board_files/nyan_keys_v09a/nyan_keys.kicad_pcb": "771f11d33a3dd311f1d269ccda94440e006fe50f863b02a7bd971a860924ed91",
+   "board_files/nyan_keys_v09a/nyan_keys.kicad_pro": "dfb6ebe30b0bfb78ece6e70823f2742e5a69de532e05c3aa6c2aacc9699af9e8",
+   "board_files/nyan_keys_v09a/nyan_keys.kicad_sch": "662581c31a740e279715bbc42e036380e196b33260673b6ded2a4a65f6d742ef"
+  }
+ },
+ {
+  "name": "OtterCastAudio-10",
+  "tool": "KiCad",
+  "repo": "Ottercast/OtterCastAudioV2",
+  "commit": "199395d7249aaf12432e42bff828dd665546d6a4",
+  "license": "MIT",
+  "convert": [
+   "OtterCastAudioV2.kicad_pcb"
+  ],
+  "files": {
+   "Audio.kicad_sch": "54d94654e658d1290428d94d316ee656bb91ff3979c6da5d92ecbdd3377a9564",
+   "Edgerails/Edgerails.kicad_pro": "2246de347ce2e1e8cda4c878d2e291792ecf8e7c3787411deb0cc6fb12d0f069",
+   "MIPI.kicad_sch": "bc3464956f3b176025f0cb966de9ff053e577d9bac5162346594fa5296965cc0",
+   "OtterCastAudioV2.kicad_pcb": "87e560e544e85b03fed5e515beb72b43d72301628f9501c7ef80726eb36c8639",
+   "OtterCastAudioV2.kicad_pro": "f6aa4e71b461c7008fda032db7c6a05a531b356e9965f61ffdf59cc058b31b0c",
+   "OtterCastAudioV2.kicad_sch": "dfe4fcdff7a9e57c32909d01d31b5904e1a46c90ebc3a992af3a76808d9c8370",
+   "Power.kicad_sch": "c14e7fb5fb85057f02c466803080a4ee649113b4090593e6fbdd1fc1de33a606",
+   "WifiBT.kicad_sch": "ef1e97c3786341741678fc3b25fdaca6f4c3e04af9e4d0d341aa23e6aa2603ce"
+  }
+ },
+ {
+  "name": "urchin-11",
+  "tool": "KiCad",
+  "repo": "duckyb/urchin",
+  "commit": "02b1ab1315f3560f637eeaa8f375541f4fa621b9",
+  "license": "MIT",
+  "convert": [
+   "main.kicad_pcb"
+  ],
+  "files": {
+   "main.kicad_pcb": "f3a70a00a0be4e6c62149c47badb4c7820cd2cbad37609ac23dcc309da95c1df",
+   "main.kicad_pro": "6fd761fcf4b0189e69bf842c700f32b629569240169ce482e9206bb3586bc24c",
+   "main.kicad_sch": "42996f4fe7c93293030648873d10f6df261faeb1b4e1611a923424fd518a9bb5",
+   "plate-case/base-plate/base-plate.kicad_pro": "e73700803b7c8a0c1b147af865dfbe2e4a064ce8b033a669ec61d8859e3f8394",
+   "plate-case/switch-plate/switch-plate.kicad_pro": "0f4d347398ddc6c5166804142e6d795547be9342675581251b39346531cf2d84"
+  }
+ },
+ {
+  "name": "radio-frequenc-12",
+  "tool": "KiCad",
+  "repo": "maelh/radio-frequency-prototype-boards",
+  "commit": "9814f4fe23854bb84d5c0a55540f08d1cc16084b",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "RF_ProtoBoard/RF_ProtoBoard.kicad_pcb"
+  ],
+  "files": {
+   "RF_ProtoBoard/RF_ProtoBoard.kicad_pcb": "1a5bb9fbd7d0e6c2f95fce55981f921e7f497c3abcb7bfc33719a8dbd91096f5",
+   "RF_ProtoBoard/RF_ProtoBoard.kicad_pro": "ad826ff06117d7436cd777d9bb0f3c53519c8d423d5658bb0eee9c8f50383083",
+   "RF_ProtoBoard/RF_ProtoBoard.kicad_sch": "85b4a639910215728d1498db94d1c1746cbae9f1ebee91cc5e03f9c0b91466f1"
+  }
+ },
+ {
+  "name": "radio-frequenc-13",
+  "tool": "KiCad",
+  "repo": "maelh/radio-frequency-prototype-boards",
+  "commit": "9814f4fe23854bb84d5c0a55540f08d1cc16084b",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "RF_ProtoBoard_Extended/RF_ProtoBoard_Extended.kicad_pcb"
+  ],
+  "files": {
+   "RF_ProtoBoard_Extended/RF_ProtoBoard_Extended.kicad_pcb": "061aade0ecaaff7a51358da84f27395f9d9ede5910072116329a5a99e21055c1",
+   "RF_ProtoBoard_Extended/RF_ProtoBoard_Extended.kicad_pro": "bf4ea46e3ac704b9f8548abc09d431972356cb45e1d2fad84c85d73b9eb9f850",
+   "RF_ProtoBoard_Extended/RF_ProtoBoard_Extended.kicad_sch": "30dae7c764d638d0ac743c93e85f574b1dc6ceca0b974d3f69b892e2f4ef4714"
+  }
+ },
+ {
+  "name": "nhyodyne-14",
+  "tool": "KiCad",
+  "repo": "lynchaj/nhyodyne",
+  "commit": "03a4c316364b7da84be33c25b3a643fd01855bf1",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "6502PROC/hardware/Z8065C02.kicad_pcb"
+  ],
+  "files": {
+   "6502PROC/hardware/Z8065C02.kicad_pcb": "e5eaa5b0b52424d33a7c9fe969606f73d9bdfd1e727b2c95a374f9f83a6ebe97",
+   "6502PROC/hardware/Z8065C02.kicad_pro": "0272f7302c74c9612b65cd2281c78a349dc511fd126d25c1f3f24b76d24a3b1e",
+   "6502PROC/hardware/Z8065C02.kicad_sch": "dd33c13bc71c744933b1d4ae2cc163f38dee7ecdb741a9aad6fcb1fe0f33793c"
+  }
+ },
+ {
+  "name": "nhyodyne-15",
+  "tool": "KiCad",
+  "repo": "lynchaj/nhyodyne",
+  "commit": "03a4c316364b7da84be33c25b3a643fd01855bf1",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "DEV/Z80PROC3DMA1A/Z80PROC3.kicad_pcb"
+  ],
+  "files": {
+   "DEV/Z80PROC3DMA1A/Z80PROC3.kicad_pcb": "35d7582e3e5f86debe4bad5c164b571ec24dd090b9e00f83eae758fa12672a95",
+   "DEV/Z80PROC3DMA1A/Z80PROC3.kicad_pro": "a719489da0ac1dfed4832422c659f6a8841a6f86e6a5fea8a66f91141df8a210",
+   "DEV/Z80PROC3DMA1A/Z80PROC3.kicad_sch": "4445fd7289cf9b0d9cdce54460a1999c71752c4a8b9353344b1b1ec98f7e715e"
+  }
+ },
+ {
+  "name": "nhyodyne-16",
+  "tool": "KiCad",
+  "repo": "lynchaj/nhyodyne",
+  "commit": "03a4c316364b7da84be33c25b3a643fd01855bf1",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "DEV/Z80PROC3DMA1B/Z80PROC3.kicad_pcb"
+  ],
+  "files": {
+   "DEV/Z80PROC3DMA1B/Z80PROC3.kicad_pcb": "fbcf45d5e40c3b8681ab9cda5494d667a508c08faa151b56e2652b58ce50546e",
+   "DEV/Z80PROC3DMA1B/Z80PROC3.kicad_pro": "9a9e5dd257882624119dcdc1029497194df3e57a7a11033cf2d67328f700cc32",
+   "DEV/Z80PROC3DMA1B/Z80PROC3.kicad_sch": "b8ea9024e4c13888511d7f80de9b6c9aaaa6e00f8d7f4d7951ae3d2b29263563",
+   "DEV/Z80PROC3DMA1B/_autosave-Z80PROC3.kicad_sch": "dae53ba1fecb16df8274994533a4449d4aef83407011c7bffad41df9c76e98d7"
+  }
+ },
+ {
+  "name": "USB-LiDAR-VL53-17",
+  "tool": "KiCad",
+  "repo": "RemiFM/USB-LiDAR-VL53L9",
+  "commit": "ba859fc2532783c2bff23a17267c933cf14fe245",
+  "license": "MIT",
+  "convert": [
+   "pcb/USB-LiDAR-VL53L9.kicad_pcb"
+  ],
+  "files": {
+   "pcb/IMU.kicad_sch": "68123bde8a84e029e582501273f3793576f57e42b80d42761a6c96278dfafd8a",
+   "pcb/MCU.kicad_sch": "28085bf2f8f520b12d94d65f905149c7d39a63c747c0634144ae5b5c02115b8a",
+   "pcb/USB-LiDAR-VL53L9.kicad_pcb": "3854ddaafbef8475afb9c3ee49d0beeeea9eef1f7301a01eea5ebf4d62b89d24",
+   "pcb/USB-LiDAR-VL53L9.kicad_pro": "3bdc6384f3ff8dc1ec295517d784b913379a378476eef10e493d3c9093188295",
+   "pcb/USB-LiDAR-VL53L9.kicad_sch": "77e0106f414e1f407d87c1bb2790c4ef44accc3cfed1df8154909673a9a93d19",
+   "pcb/lidar.kicad_sch": "ff36948e24acc54ed15af701d1179181bb39652a0de9f14dd637487621dabe51",
+   "pcb/power.kicad_sch": "4ac115317fb3016198b36ec72b077ef6ba21c8d7a3d6eddc77f57f2c7e9aa757"
+  }
+ },
+ {
+  "name": "uwrobotics-00",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/24V Multiphase Buck/Rev 1/24V Multiphase Buck.PrjPcb"
+  ],
+  "files": {
+   "Projects/24V Multiphase Buck/Rev 1/24V Multiphase Buck.PcbDoc": "1d4392588720b753b55155bb44a20b3d4828da49fe7f49c22408aa7560734cc3",
+   "Projects/24V Multiphase Buck/Rev 1/24V Multiphase Buck.PrjPcb": "6b07ad336b2af73b0f37c07085534ee0edb9a79df2cb24c4b2a108263f42bf72",
+   "Projects/24V Multiphase Buck/Rev 1/24V Multiphase Buck.SchDoc": "13dd42889804b48ecb26e8a1b7e482d977924d34125cf64234f935b209071838"
+  }
+ },
+ {
+  "name": "uwrobotics-01",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/48-17V Buck Converter/Rev2/48-17V Buck Converter.PrjPcb"
+  ],
+  "files": {
+   "Projects/48-17V Buck Converter/Rev2/48-17V Buck Converter.PcbDoc": "b4ee329b41bd35c072dadf188ffb55f3f3ae08a0962bc0820b30b13be718bed0",
+   "Projects/48-17V Buck Converter/Rev2/48-17V Buck Converter.PrjPcb": "581fe0551b8b04870ce3a9c2614e2359b0229165027e8b2b37fdff87bccb87ec",
+   "Projects/48-17V Buck Converter/Rev2/48-17V Buck Converter.SchDoc": "a0fb079efaa9ad08f2ecfc467079294b2853bc0f6b969cb5576133d8e13c2d2b"
+  }
+ },
+ {
+  "name": "uwrobotics-02",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/Battery Management System/Rev1/Battery Management System.PrjPcb"
+  ],
+  "files": {
+   "Projects/Battery Management System/Rev1/BMS.PcbDoc": "721dd5f91f85535a18c7601e7a7020784d75ef05de5c7d41f2a05dc61d3f86d9",
+   "Projects/Battery Management System/Rev1/Battery Management System.PrjPcb": "e58e9a4824bbb4a4f37e0746449e3fcb2dc1a536845df24235fe0959b2e729c6",
+   "Projects/Battery Management System/Rev1/SH1 - POWER.SchDoc": "3693a5731d7573ffe5d15d8a50af3aba288bdbc96acd8817bff8beaceb67ce16",
+   "Projects/Battery Management System/Rev1/SH2 - CONNECTORS.SchDoc": "ab9b667233269bf5cb486efae16523a7e300a5e2ed9ef0efb2a8d4acc7fa5d23",
+   "Projects/Battery Management System/Rev1/SH3 - BATTERY MANAGER.SchDoc": "944bfd48804ffb7e609d4cb50eb099f90bf06e3ed47db8ef08f7b21375e4c7a2",
+   "Projects/Battery Management System/Rev1/SH4 - MICROCONTROLLER.SchDoc": "47e854da213bad0b399fdfd43e3c6ac820462dd357b75cc53fadabdc9ed00274",
+   "Projects/Battery Management System/Rev1/SH5 - LCD DISPLAY.SchDoc": "076e205b669a6a4cad8b4c4fb5ccf9790bf8b4936b8c3e38409e3051e031ad12",
+   "Projects/Battery Management System/Rev1/SH7 - SD CARD CONNECTOR.SchDoc": "cee9fd8f14e0e928def5598cc248fa2045dfa0319fb5e4b925f8e217d7fbd349"
+  }
+ },
+ {
+  "name": "uwrobotics-03",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/EvaluationBoards/BLDC_MOTOR_DRIVER/BLDC Gate Driver Breakout/BLDC Gate Driver Breakout.PrjPcb"
+  ],
+  "files": {
+   "Projects/EvaluationBoards/BLDC_MOTOR_DRIVER/BLDC Gate Driver Breakout/BLDC Gate Driver Breakout.PcbDoc": "2c318bc0c3210629046a7475bda397664ec0849854e195d44713df488e542342",
+   "Projects/EvaluationBoards/BLDC_MOTOR_DRIVER/BLDC Gate Driver Breakout/BLDC Gate Driver Breakout.PrjPcb": "b1a77167b3a5b79b4c3cdfba74a8942dccdb03bed6b191d1c4caf003da76a7d2",
+   "Projects/EvaluationBoards/BLDC_MOTOR_DRIVER/BLDC Gate Driver Breakout/MCU.SchDoc": "3997ab384c3c8991b05bd080dec85524e480c34fa3208afe41f0b21149554f4c",
+   "Projects/EvaluationBoards/BLDC_MOTOR_DRIVER/BLDC Gate Driver Breakout/Main.SchDoc": "2e0fa8d9a061a7664aa547d5a2ed5e91234a9c9909b862303d638f179c75bd97",
+   "Projects/EvaluationBoards/BLDC_MOTOR_DRIVER/BLDC Gate Driver Breakout/SENSE_AMP.SchDoc": "4417c77c045f93260acd4f1db927e2a3e606b0206928450228e1c87c5e0a6b75"
+  }
+ },
+ {
+  "name": "uwrobotics-04",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/High Power Brushed Motor Controller/Rev1/High Power Brushed DC MC.PrjPcb"
+  ],
+  "files": {
+   "Projects/High Power Brushed Motor Controller/Rev1/High Power Brushed DC MC.PcbDoc": "b3f5229980a992440030ff30e32901a75f92fbee9cdfb759743b0883ee601be6",
+   "Projects/High Power Brushed Motor Controller/Rev1/High Power Brushed DC MC.PrjPcb": "85db5249697043d8b98c5d3477584235c20acbb4a8b78ea18bab84005dc2b7d5",
+   "Projects/High Power Brushed Motor Controller/Rev1/SH1 - CONNECTORS AND POWER.SchDoc": "4fb4b7c8c8ebbe71e0fead8656cb2af8a1fb673323f44217ae51648c3167ea57",
+   "Projects/High Power Brushed Motor Controller/Rev1/SH2 - MOTOR CONTROLLER.SchDoc": "c0a58e19b56893ce9565fa8d7c60086cddd97a1a94e4fad0314f649074f9f835"
+  }
+ },
+ {
+  "name": "uwrobotics-05",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/Low Power Brushed Motor Controller/Rev2/Low Power Brushed Motor Controller.PrjPcb"
+  ],
+  "files": {
+   "Projects/Low Power Brushed Motor Controller/Rev2/Low Power Brushed Motor Controller.PcbDoc": "eacd6f0885c4016139a277c170910d3bb097445029ceee63b3d297601ed65b83",
+   "Projects/Low Power Brushed Motor Controller/Rev2/Low Power Brushed Motor Controller.PrjPcb": "0a1f87fdba97db572e276aa4bb8bd7834326943375ef013e4328286b331c91cd",
+   "Projects/Low Power Brushed Motor Controller/Rev2/Low Power Brushed Motor Controller.SchDoc": "763043b50982854f0526c9f73fd821de8baf2a4de7fa81f595219dee8235ba5f"
+  }
+ },
+ {
+  "name": "uwrobotics-06",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/RS422 Breakout/Rev2/RS422 Breakout.PrjPcb"
+  ],
+  "files": {
+   "Projects/RS422 Breakout/Rev2/RS422 Breakout.PcbDoc": "001fb5d2860776cb7fdfd841b2dd46ad92c9d044c264bd99f931d0fe921580c9",
+   "Projects/RS422 Breakout/Rev2/RS422 Breakout.PrjPcb": "9bd1bbe97fb9dcea87c0a820c11b5898509bc64f74f3fd158d51948dbb3ca794",
+   "Projects/RS422 Breakout/Rev2/RS422 Breakout.SchDoc": "a13bc9f0861405aa3e8cc2089993ad8a2bebfbb90d1f85770e7a240f066cb0a3"
+  }
+ },
+ {
+  "name": "uwrobotics-07",
+  "tool": "Altium",
+  "repo": "uwrobotics/MarsRoverHardware",
+  "commit": "602b52c1fb2bbb91b9ad74089614d83a8d2abd92",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Projects/Shunt Current Sensor Breakout/Rev1/Current Sensor Breakout.PrjPCB"
+  ],
+  "files": {
+   "Projects/Shunt Current Sensor Breakout/Rev1/Current Sensor Breakout.PcbDoc": "e7f5674138b2f2e2e52cc402271297cd57d9bb51653c5279f89fa1af0d5c6e7c",
+   "Projects/Shunt Current Sensor Breakout/Rev1/Current Sensor Breakout.PrjPCB": "356b3d7d41d44acf2a1e133eb473da341567cc2cf571489da196ea574c9b49ee",
+   "Projects/Shunt Current Sensor Breakout/Rev1/Current Sensor Breakout.SchDoc": "d66b396911417a14e30197060f5fd8d4e08004281188fcaf9a5ef497233e8a23"
+  }
+ },
+ {
+  "name": "jarpoole-08",
+  "tool": "Altium",
+  "repo": "jarpoole/etherweasel",
+  "commit": "f83feef571c47833ffd66636bc601480baa3fb47",
+  "license": "MIT",
+  "convert": [
+   "electrical/switching_board.PcbDoc"
+  ],
+  "files": {
+   "electrical/switching_board.PcbDoc": "10908af7dd0c58319ecd702c6600ddef6e3724d300f7a6bdf13ab1fc91a90689",
+   "electrical/switching_board.SchDoc": "112e363442fc0da119c9df1a15ad4626efa9ad9387a74f5d3766c1d715cfaa7f"
+  }
+ },
+ {
+  "name": "qfsae-09",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "Analog to CAN/Rev1/A2Crev1.PrjPcb"
+  ],
+  "files": {
+   "Analog to CAN/Rev1/A2Crev1.PrjPcb": "30dff12315490d688fe45890dc677ca95714867af8996e5a1c42522462f937cb",
+   "Analog to CAN/Rev1/PCB.PcbDoc": "ac4a564426697e655ae922745f7f12d4960de2a02341738ec2fda42161dd3115",
+   "Analog to CAN/Rev1/TOP.SchDoc": "24ad2186c8cbece3f5306d6306de8d77e3a9c56df5ab97fa27ecf57dff6a0ecc"
+  }
+ },
+ {
+  "name": "qfsae-10",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "DevKit/DevKit.PrjPcb"
+  ],
+  "files": {
+   "DevKit/DevKit.PcbDoc": "807d38a2e9b8c9ff78022811bfcc192fd6b5d89d6d05bc39c141b3aceb702adc",
+   "DevKit/DevKit.PrjPcb": "bfdcf846b26efd5cf50db09445d7c1dbe4b7b928f87d0edbe5f1ba3ac77af2a3",
+   "DevKit/TOP.SchDoc": "05f98e14544b1c06988f2c83f3edea0ae684d826de743f061905ab887f17ff6b"
+  }
+ },
+ {
+  "name": "qfsae-11",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "bspd/001/BSPD_V2.PrjPcb"
+  ],
+  "files": {
+   "bspd/001/BSPD_V2.1.PcbDoc": "83774b88637484f6b4388ff63f04292af6ed3ed0d07622f3d5dc9d9e2719343b",
+   "bspd/001/BSPD_V2.1.SchDoc": "f7c1d9909dbfed451fab23ecfac0208825ff68a0eec1013d3158bc9a58e380ec",
+   "bspd/001/BSPD_V2.PrjPcb": "f37e049cb5fd31b21a0c03f3ebe10e960ca59a0eca8a6e2263b3886f55b957c7"
+  }
+ },
+ {
+  "name": "qfsae-12",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "onboarding/Q21/altium-tutorial/template.PrjPcb"
+  ],
+  "files": {
+   "onboarding/Q21/altium-tutorial/PCB.PcbDoc": "d2b9f4c4ee3cc4d87d6db908df722c9bcfe27a7fe3463a33c8b4378fd2f89fc7",
+   "onboarding/Q21/altium-tutorial/TOP.SchDoc": "ed660992342c926a2ef5dc9256bc8e654ae402f608ce6e818b0dc417545d41d4",
+   "onboarding/Q21/altium-tutorial/template.PrjPcb": "a24fa220c387e8017128c0fa7d7e5f386d236622d44a21348dcf39614dfa808b"
+  }
+ },
+ {
+  "name": "qfsae-13",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "onboarding/Q21/testbenchPowerSupply-AOH/template.PrjPcb"
+  ],
+  "files": {
+   "onboarding/Q21/testbenchPowerSupply-AOH/PCB.PcbDoc": "c6eab9ccd9d56d01b7fe5177d5f31111628388c011cf10c715ae65e448373b5e",
+   "onboarding/Q21/testbenchPowerSupply-AOH/TOP.SchDoc": "8ba36ee6bbfe3f241c686bf94d78440fc0c19769b30f8686a90be414dd9f5e0a",
+   "onboarding/Q21/testbenchPowerSupply-AOH/template.PrjPcb": "a24fa220c387e8017128c0fa7d7e5f386d236622d44a21348dcf39614dfa808b"
+  }
+ },
+ {
+  "name": "qfsae-14",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "onboarding/Q23/brake_light_ethan_first_tut/brake_light_ethan.PrjPcb"
+  ],
+  "files": {
+   "onboarding/Q23/brake_light_ethan_first_tut/PCB.PcbDoc": "bdcb7dc8b205aff9799e61556e1d320a8cf567ca20dc04b974d2638c355c5087",
+   "onboarding/Q23/brake_light_ethan_first_tut/TOP.SchDoc": "26f863244028427cb723278cc7fb5a2b8c9d87fc9dc379ba6f809787c5e21796",
+   "onboarding/Q23/brake_light_ethan_first_tut/brake_light_ethan.PrjPcb": "d6c0deee26dec785270eeefa464ff1861da3be0099827f4bcf7d45189cba76d8"
+  }
+ },
+ {
+  "name": "qfsae-15",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "reference/Buck/Buck.PrjPcb"
+  ],
+  "files": {
+   "reference/Buck/Buck.PcbDoc": "11bb0fd79c2fc7cd27b4558ed405d4973e4dc1a9efc0cf3b7c5190d674737003",
+   "reference/Buck/Buck.PrjPcb": "d55a40b19decb39dcfb785f24f129dcfa3f6cd5b38ad83168206b3753b0096d4",
+   "reference/Buck/Buck.SchDoc": "799b355081b1297924a9c1e4e3f59fc8588297534059c55756f7c449f3a14c2a"
+  }
+ },
+ {
+  "name": "qfsae-16",
+  "tool": "Altium",
+  "repo": "qfsae/pcb",
+  "commit": "5ab9b30c747ebd20fe6e3dd880ba6c6d596ce8dd",
+  "license": "MIT",
+  "convert": [
+   "reference/UNOR3Shield_Blank/ArduinoUnoShield.PrjPcb"
+  ],
+  "files": {
+   "reference/UNOR3Shield_Blank/ArduinoUnoShield.PcbDoc": "2465a84ff8f8e1dc85e95fdd21af8aa57649d50d2a8ad50699b564af76aa4a80",
+   "reference/UNOR3Shield_Blank/ArduinoUnoShield.PrjPcb": "74fff9cced08825edbfa9a50c570cc784ece8f395bcc80b85cd768dab836c40f",
+   "reference/UNOR3Shield_Blank/ArduinoUnoShield.SchDoc": "320e2a7163ded43af74fb5734964cbd76f0d9f24ee0fe1582d2f1a42fad54981"
+  }
+ },
+ {
+  "name": "SummerFalls-17",
+  "tool": "Altium",
+  "repo": "SummerFalls/PCB_BusinessCard",
+  "commit": "12ee6186787c59f6909df0058a27c5ce5f27c499",
+  "license": "MIT",
+  "convert": [
+   "PCB_PatternDesignReference.PrjPcb"
+  ],
+  "files": {
+   "PCB_PatternDesignReference.PcbDoc": "efb016a3d66fdb55152180d608d4260cd52675e3fc3f64a5cbbe5178454f519d",
+   "PCB_PatternDesignReference.PrjPcb": "7afdee16363a3557fc01b2c20f854af5a923d37771cd4659bc9954d52061b5ca",
+   "PCB_PatternDesignReference.SchDoc": "f09deea7bae0fcaee649e7056aaab1cc7526bcd3f35de190d7bc3b93fe07a463"
+  }
+ },
+ {
+  "name": "Caler10-18",
+  "tool": "Altium",
+  "repo": "Caler10/WUTE_PDB_STM32F407_FreeRTOS",
+  "commit": "879fbd1505edb9abd8a5fdd96d7114b7058813b3",
+  "license": "Apache-2.0",
+  "convert": [
+   "Hardware/PDB_V1.0/Projects/PDB_V1.0_MultiBoard/PDB_V1.0_Core/PDB_V1.0_Core.PrjPcb"
+  ],
+  "files": {
+   "Hardware/PDB_V1.0/Projects/PDB_V1.0_MultiBoard/PDB_V1.0_Core/PDB_PCB1.PcbDoc": "e5d2cf99cd2ac26fef5eca8db17f2f09f1a23bb9dd0d11b48aae5dc1e8d24acb",
+   "Hardware/PDB_V1.0/Projects/PDB_V1.0_MultiBoard/PDB_V1.0_Core/PDB_Sheet1.SchDoc": "c0b2d193e3e9095718414ed112c860b0e24c21a5d94fef5561902b47346dc393",
+   "Hardware/PDB_V1.0/Projects/PDB_V1.0_MultiBoard/PDB_V1.0_Core/PDB_V1.0_Core.PrjPcb": "cb23d7049bb14eec161f298a739f246cf8986aeef0349944e78a70b5d3ef8d45"
+  }
+ },
+ {
+  "name": "Caler10-19",
+  "tool": "Altium",
+  "repo": "Caler10/WUTE_PDB_STM32F407_FreeRTOS",
+  "commit": "879fbd1505edb9abd8a5fdd96d7114b7058813b3",
+  "license": "Apache-2.0",
+  "convert": [
+   "Hardware/PDB_V1.1/Projects/PDB_V1.1_MultiBoard/PDB_V1.1_Core/PDB_V1.1_Core.PrjPcb"
+  ],
+  "files": {
+   "Hardware/PDB_V1.1/Projects/PDB_V1.1_MultiBoard/PDB_V1.1_Core/PDB_Core_v1.1_PCB.PcbDoc": "06f3ac611e04aaab25ec24c95347c16f155716dc9f652ffc5b0368fdef7878aa",
+   "Hardware/PDB_V1.1/Projects/PDB_V1.1_MultiBoard/PDB_V1.1_Core/PDB_Core_v1.1_Sheet.SchDoc": "75bcbe606f8c07eb2a68a134bdfd04ac2b38285683661eca86a6836b89160f9e",
+   "Hardware/PDB_V1.1/Projects/PDB_V1.1_MultiBoard/PDB_V1.1_Core/PDB_V1.1_Core.PrjPcb": "c275d26ba3bd22d2da0842d19e2ec6690790de1e5126e7d2878ff00af5ab36af"
+  }
+ },
+ {
+  "name": "shiva16-20",
+  "tool": "Altium",
+  "repo": "shiva16/Altiumeeg",
+  "commit": "89279762670ff990aaa0c54d7ae50ba69b57531f",
+  "license": "Apache-2.0",
+  "convert": [
+   "SOUL_EEG/SOUL_EEG.PrjPcb"
+  ],
+  "files": {
+   "SOUL_EEG/EEG_1.SchDoc": "ca896d43d328e08953e09dfb96c6d0af403f79c285307985eb6fce640fb95229",
+   "SOUL_EEG/EEG_2.SchDoc": "a80fc27c2a7063a39712c8cb58c767fa2e65adb0ab73a05514d36a23a1d76d24",
+   "SOUL_EEG/EEG_3.SchDoc": "f169c93dab15f8e06ae84627b66c86fdb555f64c4c222bbe85c5eb939db31445",
+   "SOUL_EEG/EEG_4.SchDoc": "a59fcfa42fb79eb06d476a9ad74423e2d410d0dff7f984f24a75f1257dddd010",
+   "SOUL_EEG/Microcontroller.SchDoc": "e94753a5ade12361f4dd30eb0127228359b11d96c663cf3743e918628035b926",
+   "SOUL_EEG/SOUL_EEG.PrjPcb": "8d7210a59e1019ab07d6ceeaf113cc94e63a0dba68edfa5372f5956491c5a515",
+   "SOUL_EEG/SOUL_EEG_PCB_Rev1.PcbDoc": "9269d0ed2a29822008a88984fcb9dc113d77fc05d3428e8b568ad00353cb2a81",
+   "SOUL_EEG/USB_Controller.SchDoc": "cc6f33178ea9b9aeaabcf95a3f887083e3998a6f6c279e3cc053310a7fa460fa"
+  }
+ },
+ {
+  "name": "anavsgmbh-21",
+  "tool": "Altium",
+  "repo": "anavsgmbh/M2_Mosaic-G5_Smart",
+  "commit": "1e3ef968de84dd39b8b764d7904d0864b34dbdbb",
+  "license": "CERN-OHL-P-2.0",
+  "convert": [
+   "M2_Mosaic-G5_Smart.PrjPcb"
+  ],
+  "files": {
+   "Cover_Page.SchDoc": "9935d68cf1cd91786bee86f79f47ec61ec95e2c1ddfe42345a585620567e26ea",
+   "M.2_Key_A+E_Card.SchDoc": "80d1a183f4cf44ef599dbc32ac5a084b7c225af465ab09862418e359432124f2",
+   "M2_Mosaic-G5_Smart.PcbDoc": "7b7cf81d20125affadf636239a507b9e9bb3f8f2ccfdc2d7e07e00343476452f",
+   "M2_Mosaic-G5_Smart.PrjPcb": "c9cbc4e0637f71ca4062fae0c863edb01b0568f99f23641b998a0264caf2d7df",
+   "Mosaic-G5.SchDoc": "a7b631e4eb2f0faa7d8645964b9967a4105564bae6051132db479eaae76aecba"
+  }
+ },
+ {
+  "name": "hekkelek-22",
+  "tool": "Altium",
+  "repo": "hekkelek/amiga-keyboard",
+  "commit": "d93adb2fbdea06e05b55b8d8fa3e5f1ad2bb2a8c",
+  "license": "GPL-3.0",
+  "convert": [
+   "hw/a1200_keyboard_adapter.PrjPcb"
+  ],
+  "files": {
+   "hw/a1200_keyboard_adapter.PcbDoc": "f1efada25271457cb3932f4bd11222e9024ce28cf64329f6ff716451a5bb9795",
+   "hw/a1200_keyboard_adapter.PrjPcb": "b46a955b65c349c56112d760cb095caf64b4f423d28292c97186a929d5b20426",
+   "hw/a1200_keyboard_adapter.SchDoc": "da1c0c0fc719267133bfdf67e135e7de617b217dfa30f5d6377d84269caa7ec0",
+   "hw/keyboard_controller.SchDoc": "fe1928a61bf4d69bc1d04f32ee944c1b14c14f9f7c6675667993c3130d71ccc8",
+   "hw/keyboard_full.PcbDoc": "9b5dc37677eb6c6985e99f4ad0cfa9c746f2cc00a66b04072211175834aeb9b1",
+   "hw/keyboard_full.PrjPcb": "78317c8332e1b032fafc1f3840351fdd0c92030e581b4e3c83575c1f02153b29",
+   "hw/keyboard_matrix_full.SchDoc": "8be8744fd795c5c8f8a7ddf48e6969cfdfec6ac2f8a2ff49a6fceb85c99fdc93"
+  }
+ },
+ {
+  "name": "shuai132-23",
+  "tool": "Altium",
+  "repo": "shuai132/BalanceCar",
+  "commit": "b75e4647505b996401e03f0019edea2df4610411",
+  "license": "GPL-3.0",
+  "convert": [
+   "PCB/cannonrobot.PrjPCB"
+  ],
+  "files": {
+   "PCB/cannonrobot.PcbDoc": "136e1d783d330fb1b5623c08ba91de7dd72a2476216f1b9360f38913cd32254c",
+   "PCB/cannonrobot.PrjPCB": "2ea3b8c7b4315935e71dbdaab004729b6ea4f4ef5aa4323b9279cc760707985c",
+   "PCB/cannonrobot.SchDoc": "838743916efe73ca509494667ffe620e5cb2b38b5bb1179829f962f76d1bf1a1"
+  }
+ },
+ {
+  "name": "KindaM3h-24",
+  "tool": "Altium",
+  "repo": "KindaM3h/SpaceVNXDaughterBoard",
+  "commit": "83770933ab1bc1235d23ba9cd2b917af31e29b3b",
+  "license": "CC-BY-4.0",
+  "convert": [
+   "SpaceVNXDaughterBoard.PrjPcb"
+  ],
+  "files": {
+   "SpaceVNXDaughterBoard.PcbDoc": "12407402fb6adb3bca6f8282ec4fc20f931e2d93c3375018abf84b8072ebb680",
+   "SpaceVNXDaughterBoard.PrjPcb": "d307b63f32bf1ab2032c661b23049139fbd927e426670d14c9aefb7b84da40e2",
+   "SpaceVNXDaughterBoard.SchDoc": "85bf5bad0c88ff8a6e46ed7f53b3bade1c4a8baf4fbcbb062df943c5ab60a76d"
+  }
+ },
+ {
+  "name": "ZakKemble-00",
+  "tool": "Eagle",
+  "repo": "ZakKemble/NWatch",
+  "commit": "4d61032eae86d83e7818ea4b1da3312a0ffe8a91",
+  "license": "GPL-3.0",
+  "convert": [
+   "hardware/dev/1.1/watch_dev.brd"
+  ],
+  "files": {
+   "hardware/dev/1.1/watch_dev.brd": "04eeaabab5086f6b2b85fd0b9f4afb8a728761372f8fe4ef2d2251ef2b779b36",
+   "hardware/dev/1.1/watch_dev.sch": "0c2d7aaadebd49e61026e6fa83bdb9d4fbbc2fb9c55a815c6c6069cd23b455a6"
+  }
+ },
+ {
+  "name": "particle-iot-01",
+  "tool": "Eagle",
+  "repo": "particle-iot/core",
+  "commit": "c65d36c29a4e9d681325aa0d36ed2661aec2b8f2",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "EAGLE/core.brd"
+  ],
+  "files": {
+   "EAGLE/core.brd": "9592caba70932cf71f55c36115ccfde25cf24fc1846c79014df2081c125192d8",
+   "EAGLE/core.sch": "55bba1fa52790ddcb46273189c6c8d43a2201a1039b3ba292800838ebd045cdb"
+  }
+ },
+ {
+  "name": "NPoole-02",
+  "tool": "Eagle",
+  "repo": "NPoole/BeanCounter",
+  "commit": "599a017a4d25bdc8abd91dbb9ce28585dac7db7b",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "hardware/BeanCounter_V10.brd"
+  ],
+  "files": {
+   "hardware/BeanCounter_V10.brd": "7c74026f5a43dd7549db104a7005bcb497a7160d88ee9eb98249ca4fd8c82c2a",
+   "hardware/BeanCounter_V10.sch": "6ae4b10e40242b8eb5e1718858fb7d41b666eca722b9bb23ff532a26f6fa6709"
+  }
+ },
+ {
+  "name": "bluerobotics-03",
+  "tool": "Eagle",
+  "repo": "bluerobotics/BlueESC",
+  "commit": "694718b465918f4eed2c7554859a6c5d16ba5e4a",
+  "license": "GPL-3.0",
+  "convert": [
+   "BlueESC/BlueESC.brd"
+  ],
+  "files": {
+   "BlueESC/BlueESC.brd": "4411e102999b3b826abd6ea2b47160ba08e1bcb6319cec82a0cdabd3c106db00",
+   "BlueESC/BlueESC.sch": "4de16c14017535b464e43dd41fb206f6b91ab2cd98146333fd78bdde1d796fe6"
+  }
+ },
+ {
+  "name": "connornishij-04",
+  "tool": "Eagle",
+  "repo": "connornishijima/Lixie-hardware",
+  "commit": "9b36809debc1a45688a22708f9fc9fc2d62d6291",
+  "license": "GPL-3.0",
+  "convert": [
+   "PCB/lixie_digit.brd"
+  ],
+  "files": {
+   "PCB/lixie_digit.brd": "c7c21d36b7ed09a8ab6a362461ad6e6bfc724e6b9bc58e6d0aa8e4371ccda6d5",
+   "PCB/lixie_digit.sch": "8c93a7ff89d38407d7bb509eecf7658bf7ec907f0e95228f2f5a7a4feb553ba5",
+   "PCB/lixie_usb.brd": "d5a545d7aec9002e2291b1564ea041df963fe2fbb452cb9007d64ef6654e8512",
+   "PCB/lixie_usb.sch": "a0647cabc0f6cf5b4709658b88fb4dfb5701b3a7bf79d080c0955fe529ac43cf"
+  }
+ },
+ {
+  "name": "google-05",
+  "tool": "Eagle",
+  "repo": "google/prudaq",
+  "commit": "8ef53f45aab16a095edc50d1e144e191d13303c1",
+  "license": "Apache-2.0",
+  "convert": [
+   "eagle/daq-beaglebone.brd"
+  ],
+  "files": {
+   "eagle/daq-beaglebone.brd": "807742f110fa4c34f0259d14e05d699e82f72de77f3dc46e1ea727faceed372d",
+   "eagle/daq-beaglebone.sch": "6fb7c56b7962b12ea3c902e5e15af1f8bedb6e572188ffb597eb5d5c71b07b84"
+  }
+ },
+ {
+  "name": "richardhawth-06",
+  "tool": "Eagle",
+  "repo": "richardhawthorn/piZero-Hub",
+  "commit": "381da7cf35d79b2865b9d0b3192a8daa09512837",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "pcb/RH025.1/RH025.1.brd"
+  ],
+  "files": {
+   "pcb/RH025.1/RH025.1.brd": "0231474a58ebe05a0cb2a435b93f06b625000dcec99e810136344a74843388c2",
+   "pcb/RH025.1/RH025.1.sch": "3a584970e0c600ec4fc2040b19d793f27103049914a8fef6e33c01f9183fdff2"
+  }
+ },
+ {
+  "name": "CoretechR-07",
+  "tool": "Eagle",
+  "repo": "CoretechR/Chronio",
+  "commit": "8fdf21e8fdd0711b688d8d25cdaad6f7c7ebaf1c",
+  "license": "GPL-3.0",
+  "convert": [
+   "eagle/Chronio REV3.brd"
+  ],
+  "files": {
+   "eagle/Chronio REV3.brd": "6a95a42cb64abb3bb73d1a539b7fc71338b07b77d041f1c1296f6d58e392170b",
+   "eagle/Chronio REV3.sch": "4ea746a425ceb9dfdb03c31179e4e7b09a5cd6753457d9cddb1793dbbf0cda5f"
+  }
+ },
+ {
+  "name": "kairyu-08",
+  "tool": "Eagle",
+  "repo": "kairyu/kimera",
+  "commit": "178ba00ad0e401112362f7ac647d51cdc19ef91f",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "kimera_core/v1.0/hardware/eagle/Kimera_core_v1.0.brd"
+  ],
+  "files": {
+   "kimera_core/v1.0/hardware/eagle/Kimera_core_v1.0.brd": "145dd787306d3a8934473821e2e2510b5471ff96914bf963e03eed11a782834a",
+   "kimera_core/v1.0/hardware/eagle/Kimera_core_v1.0.sch": "7e25f3cda49c15b79485186172b301a1372094fd01437b54511fa47b253a378e"
+  }
+ },
+ {
+  "name": "technoblogy-09",
+  "tool": "Eagle",
+  "repo": "technoblogy/tiny-lisp-computer",
+  "commit": "e67fc23e863930f691a6140dedca76b3cb53e701",
+  "license": "MIT",
+  "convert": [
+   "TinyLispComputer.brd"
+  ],
+  "files": {
+   "TinyLispComputer.brd": "c434c7e0bc729b71a650156233b9fe31474f35bd2a4e167b876d9784d097af7b",
+   "TinyLispComputer.sch": "4757a0bd4dc4aa6d477638a93708d8bd18cac3ef615b4a6cdae0ed297d9522ba"
+  }
+ },
+ {
+  "name": "femtoduino-10",
+  "tool": "Eagle",
+  "repo": "femtoduino/femto-usb",
+  "commit": "3b0757e438f7e71c113634b8b79e3e4c98cc137e",
+  "license": "MIT",
+  "convert": [
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.0_panelized.brd"
+  ],
+  "files": {
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.0_panelized.brd": "384d7b19ce590b33261a4ccb42ad9fed79c9f4d2cbdb5f00ca056092fc31bb0c",
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.0_panelized.sch": "90dc97e856cf1f82bd80d25c4e902de43670f982f5eb576f82002ee67050f72e",
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.1-rgb.brd": "b6294540c190126ed6c133cae0532ab52c52e622f6a0e7e03c82e9ecb54968d8",
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.1-rgb.sch": "3986d9fe38f09e1f33ae709be536b14b95a1c22a6a8b54a00e0985d307a61719",
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.1_BREADBOARD.brd": "47252a05b2f805e3fdc11ef7c629194b5d58b26e75c1cc70b71e5364795a4807",
+   "FemtoUSB_r1.0.1/femtoUSB_r1.0.1_BREADBOARD.sch": "770f32833bab2e89dc2452d0d37a70ce77c9fcee076ef5aa4a1c9712445beafd"
+  }
+ },
+ {
+  "name": "JohnSL-11",
+  "tool": "Eagle",
+  "repo": "JohnSL/FSR_Endstop",
+  "commit": "560a1824bd52474fb0c1c23de8d44697974e9371",
+  "license": "MIT",
+  "convert": [
+   "pcb/fsr_endstop.brd"
+  ],
+  "files": {
+   "pcb/fsr_endstop.brd": "b59f99d1a5ad6f730c42a584ed5f12b76a649a9948cf89f52a7ac7d3f3985bac",
+   "pcb/fsr_endstop.sch": "8187006589926fd1919aedf39cc83f2e4b185621ce07c515aef84016b67aca46",
+   "pcb/fsr_endstop_small.brd": "0348cec0023e24a8ab0b06ace0b774f352d17635e7a4dcaeede749bc0e459561",
+   "pcb/fsr_endstop_small.sch": "efe899839f8b46671a3cc2c8aee424743e930b19536d59dce2602af0c89f4c95"
+  }
+ },
+ {
+  "name": "Aurelio92-12",
+  "tool": "Eagle",
+  "repo": "Aurelio92/GCPlus",
+  "commit": "d3b725847b47b4e5952bcf6e23337831e7c76ad3",
+  "license": "MIT",
+  "convert": [
+   "Hardware/GC+.brd"
+  ],
+  "files": {
+   "Hardware/GC+.brd": "450740cd5bdd5504e8e9f277e0b259290675a97c93656a375e46d6351d8c3ebe",
+   "Hardware/GC+.sch": "ca23d812865e453dd46563101ae3edc33f727e95794e4333943aa39f0cbdead9"
+  }
+ },
+ {
+  "name": "rutian-13",
+  "tool": "Eagle",
+  "repo": "rutian/MyPart",
+  "commit": "e200e43d9d5333a89f6b410100058b9a10ca9d6e",
+  "license": "MIT",
+  "convert": [
+   "MyPart_sensor/ee/analog_digital_regs.brd"
+  ],
+  "files": {
+   "MyPart_sensor/ee/analog_digital_regs.brd": "b60ad7eaec6eed2d85ff90e33551d32a4f45687685a1f51b99dde00ced17f7b7",
+   "MyPart_sensor/ee/analog_digital_regs.sch": "06617d0971dff9c78e595098e2029314296aa9c5a5c8d37b2a92ee6a61c21875",
+   "MyPart_sensor/ee/board_layout_sketch.brd": "270f5e1f43ecf557b3e1530fe39904fbf185527107ee6680b3c1035ee686d8f4",
+   "MyPart_sensor/ee/board_layout_sketch.sch": "1d410557c8eb3788cd1c4b62b0896be6e0b50e340a3b90008d4781dfb913a145",
+   "MyPart_sensor/ee/connector.brd": "b1a06cb85c48d20c10e1bdb6cd64cce6f42e9839684409b2332987872cfefc84",
+   "MyPart_sensor/ee/connector.sch": "51a5a45bc5bf8b40d8c82f873bc1d5d7247d51f4460da37a561a6fda469f23a2",
+   "MyPart_sensor/ee/humidity_led_breakout.brd": "eed40f3eb05480f4c0430e81e8572de401b5a47917c05c486cc80ce62bc03932",
+   "MyPart_sensor/ee/humidity_led_breakout.sch": "01378e3b26b56d8c8a28ff19f9ef51a770889be1b797483838d0273cc07eefe3",
+   "MyPart_sensor/ee/mypart.brd": "0ccb3cdf561fb7ab520263ed0bb28e07c44e46a4ebc3586bfcf49a4ba296f152",
+   "MyPart_sensor/ee/mypart.sch": "6cfb6f2a28b1ae14c6062d67b8121b05356d75f5e0cfa0be6bda466ccbca67aa",
+   "MyPart_sensor/ee/old_board_flipped.brd": "cfa27df0d8e034160bdfd6f20ea38f0a05fe3de84435c828464ed6647133d535",
+   "MyPart_sensor/ee/old_board_flipped.sch": "48fc793493a237e5ec84e2ed9116de64265a6d6d48c0e5c6491432c1725844b3",
+   "MyPart_sensor/ee/old_board_right.brd": "533d4451c58d510315ca882f6ab2756e47641bbb03cdbe1bc777cbf1a93fe2f1",
+   "MyPart_sensor/ee/old_board_right.sch": "9133c9cb1a4cc18694d7ba78dca4570ff29587d11daa3620ea0f0a3790810855"
+  }
+ },
+ {
+  "name": "fmeschia-14",
+  "tool": "Eagle",
+  "repo": "fmeschia/esr-meter",
+  "commit": "afedd5cec1b021b79fa39e76b478b6f3a36b98d0",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/ESR Meter v6.brd"
+  ],
+  "files": {
+   "hardware/ESR Meter v6.brd": "6edb2a6d1b5ffbd3c625b84dccda07dd383553c8a34aa8115370861b038f871f",
+   "hardware/ESR Meter v6.sch": "f157dbb724eb2a46cf381dea30379e37f2dd5d704e27faeb4442cb7b1aca8832"
+  }
+ },
+ {
+  "name": "Integreight-15",
+  "tool": "Eagle",
+  "repo": "Integreight/1Sheeld-Schematics-and-Board",
+  "commit": "35d8bb03ef56c4e5d7f4ab3055f4d80203693375",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "1Sheeld.PCB.v1.0.1.brd"
+  ],
+  "files": {
+   "1Sheeld.PCB.v1.0.1.brd": "93e50952f03f2566148d700d8f094c846108048edbb58140f34a243bd372f450",
+   "1Sheeld.Schematics.v1.0.1.sch": "03726a29902074963fb295383a8950290a93fc4914a3cb908ea23529a8445fd3"
+  }
+ },
+ {
+  "name": "hborisov-16",
+  "tool": "Eagle",
+  "repo": "hborisov/switcher_pcb",
+  "commit": "b606594d5790065aa48c8e63c419307a8642f1d8",
+  "license": "Apache-2.0",
+  "convert": [
+   "light_switch_smd3.brd"
+  ],
+  "files": {
+   "light_switch_smd3.brd": "9df4a53d7a9c144785f6202a8b0aff898f10e40e658480a4348867bdfe30df12",
+   "light_switch_smd3.sch": "381a070a373b915b5cb0b0e41a9d39103af05437c268de2fe92e0e1935926525"
+  }
+ },
+ {
+  "name": "dergraaf-17",
+  "tool": "Eagle",
+  "repo": "dergraaf/loa",
+  "commit": "b5394c219a91c0c769ffb5c5df2d870ae2b13207",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "pcb/fpga_programmer.brd"
+  ],
+  "files": {
+   "pcb/fpga_programmer.brd": "d7669de218214fd590ee7f1b83b1718bec6aa980bc532be4e8b1504ec91c9d9a",
+   "pcb/fpga_programmer.sch": "1dada2b973c2c3f71f27657634e17bbd0583a0fd37c26ef6f55f30d6fe9d2dcd",
+   "pcb/fpga_programmer_r2.brd": "aa259aed31a4fd5fc3e2b98ca8b655d43457a3048ab7949690a8362f25854f33",
+   "pcb/fpga_programmer_r2.sch": "756c58f1ec2d6c9e4719a87065b6d8067b66df22c1182f8f010e8c52da13c426",
+   "pcb/loa.brd": "8d6089f9a8378ad2681eca93ab88f2096e517b350e67317af913c8d6679cc2df",
+   "pcb/loa.sch": "fb2dd75680a2b17f71ab584a592650b450987990a93f0de641482149a2d1971b",
+   "pcb/loa_carrier_2.54mm_adapter.brd": "ecc51d3f65baed5b8ddf609a9d4a8e7080f21ed86a1712295cf42e469408ff3b",
+   "pcb/loa_carrier_2.54mm_adapter.sch": "94f288299610b41c5c4a973829284b12e6e8be9c98a6f04be8ca16356604c085",
+   "pcb/loa_carrier_motorcontrol.brd": "52ff834923bc683674894eb2306a9efbd678d99d15977551bee215c95b5640e8",
+   "pcb/loa_carrier_motorcontrol.sch": "075b491774aafee63d998509ae2c40f508298d1c0125bf51f72a722e9012a2d5",
+   "pcb/loa_power.brd": "fe70955f39d2a86c989794ea3a8c01cc4d9ad9edf1586369496368b8e67de2fc",
+   "pcb/loa_power.sch": "f56ce3d2ba382ac3ef696968a51f7d711c3df4b9d0fd77c3cfbbbca4836e9585",
+   "pcb/loa_v2.brd": "2d3ac4509fda662c40e2c76129dd6639557778d862cc4b0eef6e75d04581c7e0",
+   "pcb/loa_v2.sch": "0ebddaabd7a2cff3053f86de0a8393ce5d198d2fbfbdb12e2a415ddab3055745",
+   "pcb/loa_v2b.brd": "d2e0b4bca9776bdffb15902d1ec0436aa8aa4b2d9675527a73fc30176dfc28a1",
+   "pcb/loa_v2b.sch": "03a4a49a9a5b4e2ea368a0a39e64e3c166bebb1b5501df8a7251c9d5224ced42",
+   "pcb/loa_v2c.brd": "289d69bda1721d86bf88d3233c238da40d9773349677a3f3cdf6a55688930fb4",
+   "pcb/loa_v2c.sch": "f801474f28153b91678c8149ae60f9442b5aa07e28584d0e6a74b7f30bb3e2ad",
+   "pcb/loa_v3.2.brd": "8f54e595b4cd7e4eddca1c932453b6a67baccd2c4db5c861ad315a159f983056",
+   "pcb/loa_v3.2.sch": "b8df78c70938efb4de6256720f04c7b6386bc037d688f482117809a392315f00",
+   "pcb/loa_v3.brd": "eee2a2fb91d02397a3687178f5f9990ef51045505391090ae56d661aa1c2f59f",
+   "pcb/loa_v3.sch": "6b0ffecda80564ffdd9bdf79761d95631a497f5be81f720163403a539cdc281a",
+   "pcb/motor_driver_irf7413.brd": "8a220b0ed39b14c65bee465d7cd1a0f11d45027d11ed9335acbd30b2b316e0bd",
+   "pcb/motor_driver_irf7413.sch": "89b4a6b221c607331634cdcb0b7e08aa91c5f168df617b27b62138b3194db7b4"
+  }
+ },
+ {
+  "name": "jaw0-18",
+  "tool": "Eagle",
+  "repo": "jaw0/minicopter",
+  "commit": "9946c634d07a30f386b0d1b6a1683523cddc8760",
+  "license": "Apache-2.0",
+  "convert": [
+   "cad/minicopter.brd"
+  ],
+  "files": {
+   "cad/minicopter.brd": "e66b84d1648e3776dc2ec9b24720f2a31308652902ecf5df7022ace0145718a8",
+   "cad/minicopter.sch": "0eeabcd95347693c13a348870b539c96ed308118870652d0ca405bd90a8cbc4e",
+   "cad/prog.brd": "3c6d07589be3cd6a2735b795b39a80e4891f017aa2bbc9c0cbf6c39f3fd1abb1",
+   "cad/prog.sch": "6e73bfe032f53f077757100aec413e692280cfbc8302501118f5302bee818e0e"
+  }
+ },
+ {
+  "name": "StrawsonDesi-19",
+  "tool": "Eagle",
+  "repo": "StrawsonDesign/Robotics_Cape_Documentation",
+  "commit": "1b0c97a89bee47503ddd4778339fb29d5bcdfbe9",
+  "license": "CC-BY-4.0",
+  "convert": [
+   "eagle/SD-101D Robotics Cape.brd"
+  ],
+  "files": {
+   "eagle/SD-101D Robotics Cape.brd": "f431cbf5eede8738d78246a5d2b058283b4df0aa5d57826d6c17d43eb5690c8e",
+   "eagle/SD-101D Robotics Cape.sch": "eb7530fe2deef463732923bba9f95632d45d21e863ccece163d5212fdef8c97f"
+  }
+ },
+ {
+  "name": "acrobotic-20",
+  "tool": "Eagle",
+  "repo": "acrobotic/Ai_Hub_USB",
+  "commit": "5a2e464456f8d0dc0958221d7ca2243ff5978c0d",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "pcb/ai_hub_usb.brd"
+  ],
+  "files": {
+   "pcb/ai_hub_usb.brd": "ee9f6f643516b14d035f6081e91a1f954d599b8c956506ffef2b452ea20f8a47",
+   "pcb/ai_hub_usb.sch": "402187efd5df3e4ae99a5d8fb2dcca31a05902f914e2c313e930524fa66fa761"
+  }
+ },
+ {
+  "name": "jadonk-21",
+  "tool": "Eagle",
+  "repo": "jadonk/beaglebone-black-wireless",
+  "commit": "99533ffc244bae6a579e2064a43dfab9b6fb3c55",
+  "license": "CC-BY-4.0",
+  "convert": [
+   "EAGLE/BeagleBone_Black_Wireless.brd"
+  ],
+  "files": {
+   "EAGLE/BeagleBone_Black_Wireless.brd": "fab9915af1cc821f35c77e984cb4f7eaafaef85c4f13f0bfe551e9a16264ad9e",
+   "EAGLE/BeagleBone_Black_Wireless.sch": "d589543ae003d7fa939d5a8c7836d54014d33357837b08566e87c62dcd4ab377"
+  }
+ },
+ {
+  "name": "vsergeev-22",
+  "tool": "Eagle",
+  "repo": "vsergeev/teatimer",
+  "commit": "e6a0b1c896f7879410264a9637d7b6db468bcb12",
+  "license": "CC-BY-4.0",
+  "convert": [
+   "hw/teatimer.brd"
+  ],
+  "files": {
+   "hw/teatimer.brd": "bb7d1ec3105865545051082e332d77308a27dbc0c05a96faf526b6be40383e73",
+   "hw/teatimer.sch": "3c47075f410cc8f8e13d2916e209e6f09a775a14485abe861b99c80769fcf8ba"
+  }
+ },
+ {
+  "name": "hackmeopen-23",
+  "tool": "Eagle",
+  "repo": "hackmeopen/Vectr",
+  "commit": "f99509512d5efad83c434e8bb0b87da5a4f5fa3b",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "Vectr_Board_Files/MGC3130_Board.brd"
+  ],
+  "files": {
+   "Vectr_Board_Files/MGC3130_Board.brd": "b73c183cbde5635aae49a947ec4183a4fb969f63b89f462197b6c4ffcc07dbce",
+   "Vectr_Board_Files/MGC3130_Board.sch": "61c1f9238219c48437202ff28b140f288e030fe8b4690ce0e293bbfb8118710f",
+   "Vectr_Board_Files/Vectr.brd": "482de0f241e64192068febc001d59caa78a58163ba5edee25f75367ccfbff6d8",
+   "Vectr_Board_Files/Vectr.sch": "5e9b251f697d7c74ab9773ebfc7606116350b55a35d2e12396d65c7b561f8dfe"
+  }
+ },
+ {
+  "name": "ataradov-24",
+  "tool": "Eagle",
+  "repo": "ataradov/logic",
+  "commit": "d7f320c41c757c8d90cfa9c75ba05ea2672cc3d4",
+  "license": "BSD-3-Clause",
+  "convert": [
+   "hardware/logic_probe_v2.brd"
+  ],
+  "files": {
+   "hardware/logic_probe_v2.brd": "5ec904dee15454109dc5028713fa5ce473ef03a7616ed56baed6c81c76c6ab30",
+   "hardware/logic_probe_v2.sch": "5bcb89394cde9c61404b0eb97acad690b75f844c15a0a63c3bca1cb560a3cd2c"
+  }
+ },
+ {
+  "name": "NationalAsso-25",
+  "tool": "Eagle",
+  "repo": "NationalAssociationOfRealtors/IndoorAirQualitySensor",
+  "commit": "ed460f9b4a231e33a154398309e8eb3142f79d31",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/Previous versions/v0.5/sensor_board_v0.5.brd"
+  ],
+  "files": {
+   "hardware/Previous versions/v0.5/sensor_board_v0.5.brd": "74b2fa7ad9a70288016b1883efe73d1383081623495d9d11d603b73b52aaf3a0",
+   "hardware/Previous versions/v0.5/sensor_board_v0.5.sch": "5e6e38a9c22f949a32ce91d222c35ca6181ba9883780f7d06e1692a968203671"
+  }
+ },
+ {
+  "name": "fhunleth-26",
+  "tool": "Eagle",
+  "repo": "fhunleth/elixirbot",
+  "commit": "270bfd56e179edbb57a9e0e7a72d53fba4045f64",
+  "license": "Apache-2.0",
+  "convert": [
+   "hw/eagle/pipawelbot.brd"
+  ],
+  "files": {
+   "hw/eagle/pipawelbot.brd": "ef18779046e02c1d7a385c4d285af209f96a87b51703b4de1becfab1fc7359a9",
+   "hw/eagle/pipawelbot.sch": "1eb622a511f53923db8b7dca3004830c987a9ecec0ae7c151f15fc8049114711"
+  }
+ },
+ {
+  "name": "pdp7-27",
+  "tool": "Eagle",
+  "repo": "pdp7/TeensyEpaperShield",
+  "commit": "0dde6c5fa4a3b8503221c206055685c0f1f07e1a",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/EpaperTeensyBoard.brd"
+  ],
+  "files": {
+   "hardware/EpaperTeensyBoard.brd": "fa8af8c033068ddb71c63c912b2d1baeffdb031605f6282330b7614b63b358af",
+   "hardware/EpaperTeensyBoard.sch": "e5f633014257adefa8176810f3a89bf0a83f75e008d59a05e1f254fdec5f096c"
+  }
+ },
+ {
+  "name": "ClaySight_MK1",
+  "tool": "PADS",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pads/ClaySight_MK1/ClaySight_MK1.asc"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pads/ClaySight_MK1/ClaySight_MK1.asc": "ca133435555a78280e7a65727017985d5fd61bad1c7ea38f263159c32834414c"
+  }
+ },
+ {
+  "name": "Dexter_MotorCtrl",
+  "tool": "PADS",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pads/Dexter_MotorCtrl/Dexter_MotorCtrl.asc"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pads/Dexter_MotorCtrl/Dexter_MotorCtrl.asc": "720e7c5696fa2a28417c91c52185da85bd209d37ff55ae3f604f6915f7f64f0b"
+  }
+ },
+ {
+  "name": "Ems4_Rev2",
+  "tool": "PADS",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pads/Ems4_Rev2/Ems4_Rev2.asc"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pads/Ems4_Rev2/Ems4_Rev2.asc": "f7f7b7c4c11fac2f498c9aaf90008e46c02b1d3fcad42613edb2b27c5493debf"
+  }
+ },
+ {
+  "name": "LCORE_4",
+  "tool": "PADS",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pads/LCORE_4/LCORE_4.asc"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pads/LCORE_4/LCORE_4.asc": "ea27f5130bde55ed5fdbd3470f00e8df57357c5598ddcdfd1c6ae6986d46b79a"
+  }
+ },
+ {
+  "name": "MAIS_FC",
+  "tool": "PADS",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pads/MAIS_FC/MAIS_FC.asc"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pads/MAIS_FC/MAIS_FC.asc": "a3048cc9af87742757e13249d76a8416835587d7aec8f5d29530045a973cc6c6"
+  }
+ },
+ {
+  "name": "MC2_PLUS_REV1",
+  "tool": "PADS",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pads/MC2_PLUS_REV1/MC2_PLUS_REV1.asc"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pads/MC2_PLUS_REV1/MC2_PLUS_REV1.asc": "fabb226082fb0a9e2ca8bbd7e0017e2c7e4ca399ddc8d637b0fe5560dc60004a"
+  }
+ },
+ {
+  "name": "BeagleBone-AI",
+  "tool": "Allegro",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/allegro/boards/BeagleBone-AI/BeagleBone-AI.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/allegro/boards/BeagleBone-AI/BeagleBone-AI.brd": "97b6713e84c870fef4f69a4e572ad03f9f9d21e09716b64a9acb282bf5278bc9"
+  }
+ },
+ {
+  "name": "CutiePi_V2_3",
+  "tool": "Allegro",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/allegro/boards/CutiePi_V2_3_v166/CutiePi_V2_3.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/allegro/boards/CutiePi_V2_3_v166/CutiePi_V2_3.brd": "7289852066d7b1ab8f2377773418da889dc1f487509c059365470ae71993573e"
+  }
+ },
+ {
+  "name": "motor_encoder_brd",
+  "tool": "Allegro",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/allegro/boards/OpenBreath_encoder_v174/motor_encoder_brd.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/allegro/boards/OpenBreath_encoder_v174/motor_encoder_brd.brd": "59592e980d6f945f727c2de59eb2f26161e1f4655a02a07a12a1d3167864a460"
+  }
+ },
+ {
+  "name": "MIPI_Camera_Sub",
+  "tool": "Allegro",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/allegro/boards/issue25654/MIPI_Camera_Sub.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/allegro/boards/issue25654/MIPI_Camera_Sub.brd": "0b0db6e70036edbd15b2fd7c1ce76205eb823e994bf8518133d125482d379b6a"
+  }
+ },
+ {
+  "name": "mainBoard",
+  "tool": "Allegro",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/allegro/boards/mainBoard/mainBoard.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/allegro/boards/mainBoard/mainBoard.brd": "f9981459b72628147cccfdb106a460089f77f1d76ad1259d1bcaa14e60912280"
+  }
+ },
+ {
+  "name": "fpc_interposer",
+  "tool": "Allegro",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/allegro/boards/qwicc_fpc_interposer_v181/fpc_interposer.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/allegro/boards/qwicc_fpc_interposer_v181/fpc_interposer.brd": "3094bba89f1199aa7cb8752cced27c147cef17e0d684545d6cb56cc021354b46"
+  }
+ },
+ {
+  "name": "keyboard",
+  "tool": "DipTrace",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/diptrace/keyboard.dip"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/diptrace/keyboard.dip": "9f0c4c3425b51213d2a0de852922ffb48e796d0930d9ea76efac2991c48747c2"
+  }
+ },
+ {
+  "name": "project4",
+  "tool": "DipTrace",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/diptrace/project4.dip"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/diptrace/project4.dip": "265ca535523fee34700e76aab9b178d6cdc3c713a23a0516222e3376b9f63dbe"
+  }
+ },
+ {
+  "name": "re-arm_pub",
+  "tool": "DipTrace",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/diptrace/re-arm_pub.dip",
+   "qa/data/eeschema/plugins/diptrace/re-arm_pub.dch"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/diptrace/re-arm_pub.dip": "884732eade92a4b1db3510fed4333250342430d60c477fe6ce70583f5a7a34ff",
+   "qa/data/eeschema/plugins/diptrace/re-arm_pub.dch": "8f1a5ae3734003817e5f71721fa872d2deb8f3f69673b71e8503130ffdac16ef"
+  }
+ },
+ {
+  "name": "z80_board",
+  "tool": "DipTrace",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/diptrace/z80_board.dip",
+   "qa/data/eeschema/plugins/diptrace/z80_board.dch"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/diptrace/z80_board.dip": "907622ada7e0a637f245baa7337134a7d1cd36c7777961f010fb188b07856fce",
+   "qa/data/eeschema/plugins/diptrace/z80_board.dch": "11236b0bcdc294cb02a5cc89bc4d8e944d58878669b6e9414f749f7a3276edac"
+  }
+ },
+ {
+  "name": "smalldualrgb-withmask",
+  "tool": "Sprint-Layout",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/sprint_layout/smalldualrgb-withmask.lay6"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/sprint_layout/smalldualrgb-withmask.lay6": "a77e9d58d5e7547789f3611eb8ffe15be73c86622c968afe056c9bfcba0abcf5"
+  }
+ },
+ {
+  "name": "gpio2nesc",
+  "tool": "Sprint-Layout",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/sprint_layout/gpio2nesc.lay6"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/sprint_layout/gpio2nesc.lay6": "d904b7a56da2cd4532427b34983f571bbbf534492248b7d46e262900b732e1e0"
+  }
+ },
+ {
+  "name": "pcb100x40_v5",
+  "tool": "Sprint-Layout",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/sprint_layout/pcb100x40_v5.lay6"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/sprint_layout/pcb100x40_v5.lay6": "e95872bfa840dfe660342ec4618d54c35d7af20f00043fa6765eed390a7ff8c1"
+  }
+ },
+ {
+  "name": "mdb-master-rev2a",
+  "tool": "Sprint-Layout",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/sprint_layout/mdb-master-rev2a.lay6"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/sprint_layout/mdb-master-rev2a.lay6": "c14deb5d43d51efbde27fc909dc4c96edf774eb3a03d9731d0eb1c6d1d6ca1be"
+  }
+ },
+ {
+  "name": "karpaty-rx-pcb6-mainboard-orig",
+  "tool": "Sprint-Layout",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/sprint_layout/karpaty-rx-pcb6-mainboard-orig.lay6"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/sprint_layout/karpaty-rx-pcb6-mainboard-orig.lay6": "54d7a8240699135ec32f7c2a5608d44a9026bce6a41fa63becb82aca6bdef552"
+  }
+ },
+ {
+  "name": "mmjoy2-74hc165",
+  "tool": "Sprint-Layout",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/sprint_layout/mmjoy2-74hc165.lay6"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/sprint_layout/mmjoy2-74hc165.lay6": "129148a9a516f8969e5fa374276280ddc901506757672a42920857a1cf10394c"
+  }
+ },
+ {
+  "name": "goodfet50",
+  "tool": "gEDA",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/geda/goodfet50.pcb"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/geda/goodfet50.pcb": "ff30f846990cfd21d0415df07759fcb65f7293ca468157df66ea87b9772c9f63"
+  }
+ },
+ {
+  "name": "powermeter",
+  "tool": "gEDA",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/geda/powermeter.pcb"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/geda/powermeter.pcb": "026acb8c3b3660e85a11ab112bccb271acc89223bc88e25f8295866275441a37"
+  }
+ },
+ {
+  "name": "scsi2sd",
+  "tool": "gEDA",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/geda/scsi2sd.pcb"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/geda/scsi2sd.pcb": "7da9bcce6cb0800ef829efd39d5e690a1f06dd73cb3c6d8d7c70d93053433fd3"
+  }
+ },
+ {
+  "name": "blink1_b1a",
+  "tool": "Eagle 5",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/eagle_binary/blink1_b1a.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/eagle_binary/blink1_b1a.brd": "3dca403d021c73beac7d6e2d30fb6f474817ff2825a4404a1f6403cc487f3624"
+  }
+ },
+ {
+  "name": "boomchak",
+  "tool": "Eagle 5",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/eagle_binary/boomchak.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/eagle_binary/boomchak.brd": "a3985b5dcfc665fe38e33413b91b6ac94c922b3e39454c25b888e3955c8fc5b4"
+  }
+ },
+ {
+  "name": "turnemoff",
+  "tool": "Eagle 5",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/eagle_binary/turnemoff.brd"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/eagle_binary/turnemoff.brd": "6e6aeff9294a8d0e34e81e9f429edd2f3fda936be7fbf7a74ae0cb1ca113337b"
+  }
+ },
+ {
+  "name": "DEMO",
+  "tool": "Protel Autotrax",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/autotrax/DEMO.PCB"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/autotrax/DEMO.PCB": "9f80a649b8d2165a3bf298cbecde12fbd11cc20dedd506dc0615f411f4ae89d2"
+  }
+ },
+ {
+  "name": "DEMOSMD",
+  "tool": "Protel Autotrax",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/autotrax/DEMOSMD.PCB"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/autotrax/DEMOSMD.PCB": "1bc21c2d5b40ee5f5a9e3eef3b1950f8363aeb2516264743bfa85d609b950505"
+  }
+ },
+ {
+  "name": "cds2f_14066-20316FBRD",
+  "tool": "Fabmaster",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/fabmaster/cds2f_14066-20316FBRD.txt"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/fabmaster/cds2f_14066-20316FBRD.txt": "239d9f85a7a7b38eed937f22208222562e3d08ca153a6cc1f48703c1ccd919c3"
+  }
+ },
+ {
+  "name": "pcad_4layer_glyph_test_ascii",
+  "tool": "P-CAD",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/pcad/pcad_4layer_glyph_test_ascii.PCB"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/pcad/pcad_4layer_glyph_test_ascii.PCB": "05b127af42d8ba01b278142e7e487730f582ade30f7801be31c3d01bff26f35a"
+  }
+ },
+ {
+  "name": "test2_layer_side",
+  "tool": "CADSTAR",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/cadstar/issue26027/test2_layer_side.cpa"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/cadstar/issue26027/test2_layer_side.cpa": "12371a6373bf412211b34105887e322beaf70d761fdbb60ef3add21dcabb299e"
+  }
+ },
+ {
+  "name": "minimal_route_offset_curved_track",
+  "tool": "CADSTAR",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/pcbnew/plugins/cadstar/route_offset/minimal_route_offset_curved_track.cpa"
+  ],
+  "files": {
+   "qa/data/pcbnew/plugins/cadstar/route_offset/minimal_route_offset_curved_track.cpa": "02f10f5581aa7f7b962ed97afe0dac76c770b098e200a79f9d44afe19125aa10"
+  }
+ },
+ {
+  "name": "RR_MR3610_TRANSMITTER",
+  "tool": "OrCAD",
+  "repo": "KiCad/kicad-source-mirror",
+  "commit": "0ddb26684c89ade26b0667bcb0920ddc01bd20d7",
+  "license": "GPL-3.0-or-later",
+  "convert": [
+   "qa/data/eeschema/plugins/orcad/issue25502/RR_MR3610_TRANSMITTER.DSN"
+  ],
+  "files": {
+   "qa/data/eeschema/plugins/orcad/issue25502/RR_MR3610_TRANSMITTER.DSN": "2112f45294ef4bfbfc194075180d9643c6b46a5699b7c39859e1c221daaebc34"
+  }
+ }
+]

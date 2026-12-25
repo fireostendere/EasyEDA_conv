@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.epro2 binary
 *.eprj2 binary
+# the projects of the cases, byte for byte as their authors published them
+cases/*/* -text
