@@ -14,6 +14,7 @@ from .geom import Point, box_of, polygon_area
 LAYERS = {3: "F.SilkS", 4: "B.SilkS", 5: "F.Mask", 6: "B.Mask", 7: "F.Paste", 8: "B.Paste"}  # EasyEDA's number, KiCad's name
 MIL = 0.0254
 SAG = 0.0005  # mm a chord may lie off its arc
+CLOSED = 0.0937  # mm, no width anyone draws: a gap of just that width would be closed on one side only
 HAIR = 0.01  # mm: a pen no wider around an area is what converters leave there
 Run = tuple[Point, Point, float]  # from, to and the turn in degrees, counter-clockwise; 0 on a straight one
 Bows = dict[tuple[Point, Point], tuple[float, int, Point]]
@@ -155,14 +156,22 @@ class Figure:
         return found
 
 
+def _around(ring: list[Point]) -> float:
+    """The way round an area, which tells a round corner on a large one. The cut that leads into a hole does not count: in a
+    part that is turned it lies elsewhere. Gaps narrower than two of CLOSED are closed for that."""
+    area = shapely.Polygon(ring) if len(ring) > 2 else shapely.LineString(ring)
+    if math.isclose(area.length, area.convex_hull.length, abs_tol=1e-6):
+        return area.length
+    return area.buffer(CLOSED).buffer(-CLOSED).length
+
+
 def facts(figures: Iterable[Figure]) -> list[tuple[Any, tuple[float, ...]]]:
     """What is drawn, as (what, numbers) that do not depend on the order or the direction of drawing."""
     found: list[tuple[Any, tuple[float, ...]]] = []
     for f in figures:
         if f.filled:
             ring = f.ring()
-            around = sum(map(math.dist, ring, ring[1:] + ring[:1]))  # tells a round corner on a large area
-            found.append(((f.layer, "area"), (*box_of(ring), math.sqrt(polygon_area(ring)), around)))
+            found.append(((f.layer, "area"), (*box_of(ring), math.sqrt(polygon_area(ring)), _around(ring))))
         if f.filled and f.width <= HAIR:
             continue
         if whole := f.whole_circle:

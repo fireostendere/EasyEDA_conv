@@ -32,22 +32,26 @@ def test_pours_and_texts_are_left_out(tmp_path):
                              '{"type":"ATTR"}||{"key":"Designator","keyVisible":false,"valueVisible":true}|')
     proof.bare_project(project, tmp_path / "bare.epro2")
     with zipfile.ZipFile(tmp_path / "bare.epro2") as z:
-        assert z.read("p.epru").decode() == '{"type":"LINE"}||{"b":2}|\n{"type":"ATTR"}||{"key":"Designator","keyVisible":false,"valueVisible":false}|'
+        assert z.read("bare.epru").decode() == '{"type":"LINE"}||{"b":2}|\n{"type":"ATTR"}||{"key":"Designator","keyVisible":false,"valueVisible":false}|'
 
 
 def test_layers_are_compared_as_the_factory_gets_them(tmp_path, monkeypatch):
     names = ["F.Cu", "In1.Cu", "B.Cu", "F.Mask", "B.Mask", "F.Paste", "B.Paste", "F.SilkS", "B.SilkS"]
-    hole = "METRIC\nT1C1\nT1\nX5Y5\n"
+    drill = lambda says, d, x: f"{says}\nMETRIC\nT1C{d}\nT1\nX{x}Y{x}\n"  # noqa: E731
+    k, e = "; #@! TF.FileFunction,", ";Layer: "  # how the two say which layers a file goes through
     ours = {**{n: dots() for n in names}, "F.Cu": dots((1, 1)), "In1.Cu": dots((3, 3)), "F.Mask": dots((1, 1)), "Edge.Cuts": EDGE,
             "F.SilkS": dots((1, 1)),  # on open copper, where no factory prints it
-            "bare-PTH.drl": "METRIC\nT1C0.3\nT1\nX1Y1\n", "bare-NPTH.drl": hole}
+            "bare-PTH.drl": drill(k + "Plated,1,3,PTH", .3, 1), "bare-NPTH.drl": drill(k + "NonPlated,1,3,NPTH", 1, 5),
+            "bare-front-in1.drl": drill(k + "Plated,1,2,Blind", .2, 7), "bare-in1-back.drl": drill(k + "Plated,2,3,Blind", .2, 8)}
     theirs = {"Gerber_TopLayer.GTL": dots((1, 1), (5, 5)),  # EasyEDA's copper in a hole that is not plated
+              "Gerber_TopSilkscreenLayer.GTO": dots((1, 1)).replace("C,1*", "C,1.02*"),  # a hair around the opening
               "Gerber_InnerLayer1.G1": dots((3, 4)), "Gerber_TopSolderMaskLayer.GTS": dots((1, 1)), "Gerber_BoardOutlineLayer.GKO": EDGE,
-              "Drill_PTH_Through_Via.DRL": "METRIC\nT1C0.3\nT1\nX1Y1\n", "Drill_NPTH_Through.DRL": hole}
+              "Drill_PTH_Through_Via.DRL": drill(e + "PTH_Through_Via", .3, 1), "Drill_NPTH_Through.DRL": drill(e + "NPTH_Through", 1, 5),
+              "Drill_PTH_Top_to_Inner1.DRL": drill(e + "PTH_Top_to_Inner1", .2, 7)}
     monkeypatch.setattr(proof, "_of_kicad", lambda board, work, cli: (["F.Cu", "In1.Cu", "B.Cu"], ours))
     monkeypatch.setattr(proof, "_of_easyeda", lambda project, work, editor: theirs)
     monkeypatch.setattr(proof.easyeda_editor, "_workplace", lambda: tmp_path / "work")
     found = {layer.name: layer.off for layer in proof.prove(Path("b"), Path("p"), "", "")}
-    assert [n for n, off in found.items() if not off.same] == ["In1.Cu"]
+    assert [n for n, off in found.items() if not off.same] == ["In1.Cu", "plated holes, copper layers 2 to 3"]
     assert found["In1.Cu"].more.area > 0 and found["In1.Cu"].less.area > 0
-    assert len(found) == 11 and found["edge, cut-outs and holes not plated"].area > 80
+    assert len(found) == 13 and found["edge, cut-outs and holes not plated"].area > 80

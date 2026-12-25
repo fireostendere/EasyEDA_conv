@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from . import altium, easyeda_editor, kicad_easyeda, kicad_program
+from . import altium, eagle, easyeda_editor, kicad_easyeda, kicad_program, odb, odb_kicad
 from .diptrace_easyeda import GRID
 from .kicad_easyeda import NEAR, QUOTED, Tips, pin_tips, plain
 from .sexpr import _children, parse
@@ -27,6 +27,9 @@ NAME = "design"  # what the project is called inside the working folder
 BESIDE = {".brd": (".sch", ".dsn"), ".sch": (".brd", ".pcb"), ".pcb": (".sch",), ".cpa": (".csa",), ".csa": (".cpa",), ".dip": (".dch",),
           ".dch": (".dip",), ".asc": (".txt",)}  # one half of a project -> what the other may be called
 JOBS = 4
+USUAL = 0.2  # mm: the clearance of a net class in a new project of KiCad
+LIMITS = {"min_copper_edge_clearance": (0.5, "copper and the board's edge"), "min_hole_to_hole": (0.25, "one hole and another"),
+          "min_hole_clearance": (0.25, "a hole and copper")}  # more numbers of such a project, in mm, and what they are kept between
 EMPTY = ('(kicad_pcb (version 20221018) (generator "easyconv") (general (thickness 1.6)) (paper "A4") '
          '(layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user)) (setup) (net 0 ""))\n')  # for sheets without a board
 
@@ -36,6 +39,7 @@ class Files:
     """What of a project is converted."""
     paths: list[Path]  # KiCad tells itself which is the board and which the sheet
     altium: altium.Project | None = None  # of Altium: its one board, if any, and the sheets on top
+    job: odb.Job | None = None  # of any tool: what it wrote for the factory
 
 
 @dataclass
@@ -50,6 +54,8 @@ def gather(paths: Iterable[Path]) -> Files:
     """The files of the project that `paths` name: a project file, a board and its sheets, or one of them, whose other
     half is found by the project file beside it or by its name."""
     paths = [Path(p) for p in paths]
+    if len(paths) == 1 and odb.is_job(paths[0]):
+        return Files(paths, job=odb.read(paths[0]))
     for p in paths:
         if not p.is_file():
             raise ValueError(f"{p} is not a file")
@@ -92,6 +98,8 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
     windows = kicad_cli.lower().endswith(".exe")
     changed: Counter[str] = Counter()
     board, project = work / f"{NAME}.kicad_pcb", work / f"{NAME}.kicad_pro"
+    if files.job:
+        return Brought(board, None, odb_kicad.write(files.job, board) | {"the board alone: a job for the factory has no sheets and no rules": 1})
     twin, given = work / "joined", work / "given"
     twin.mkdir()
     given.mkdir()
@@ -108,8 +116,7 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
         target = show(out.parent) + ("\\" if windows else "/") + out.name  # it is not there yet
         done = kicad_program.run(kicad_cli, *args, *(show(given / p.name) for p in sources), "-o", target)
         if done.returncode:
-            said = (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r", "").strip()
-            raise ValueError(f"KiCad does not take {', '.join(p.name for p in sources)}: {said[-600:]}")
+            raise ValueError(f"KiCad does not take {', '.join(p.name for p in sources)}: {kicad_program.said(done)}")
 
     if files.altium:
         with ThreadPoolExecutor(JOBS) as pool:
@@ -122,17 +129,7 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
                 first.result()
         one_project(files.altium, folders, project, twin)
         if board.is_file():
-            said, least, odd = altium.clearances(altium.rules(files.altium.boards[0]))
-            project.with_suffix(".kicad_dru").write_text(said, encoding="utf-8")
-            if least is not None:  # KiCad has one number, which none of its rules goes below
-                settings = json.loads(project.read_text(encoding="utf-8"))
-                settings["board"]["design_settings"]["rules"]["min_clearance"] = least
-                for kind in settings["net_settings"]["classes"]:
-                    if kind["name"] == "Default":
-                        kind["clearance"] = least
-                project.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
-            for name in odd:
-                changed[f"the clearance rule {name}: it speaks of more than nets and kinds of copper, EasyEDA has no such rule"] = 1
+            changed += ruled(project, altium.clearances(altium.rules(files.altium.boards[0])))
             text, n = designated(board.read_text(encoding="utf-8"), files.altium.designators())
             if n:
                 board.write_text(text, encoding="utf-8")
@@ -143,6 +140,9 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
         for top in (settings.get("schematic") or {}).get("top_level_sheets") or []:
             top["filename"] = PureWindowsPath(top["filename"]).name  # KiCad writes the way from the folder of the source
         project.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
+        if board.is_file():
+            own = next((found for p in files.paths if p.suffix.lower() == ".brd" and (found := eagle.clearances(p))), None)
+            changed += ruled(project, own)
         for p in (project, *work.glob("*.kicad_sch")):
             shutil.copyfile(p, twin / p.name)
     if not board.is_file():
@@ -156,6 +156,30 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
     if not joined.is_file():
         changed["the board alone: no sheets are given, the project has no schematic"] = 1
     return Brought(board, joined if joined.is_file() else None, dict(changed))
+
+
+def ruled(project: Path, own: altium.Clearances | None) -> Counter[str]:
+    """The clearances of the source in the project KiCad made, and null where KiCad's importer left its own usual number: the
+    source says nothing then, and EasyEDA's rule stays. Returns what of them has no place there."""
+    settings = json.loads(project.read_text(encoding="utf-8"))
+    limits, classes = settings["board"]["design_settings"]["rules"], settings["net_settings"]["classes"]
+    least = own.least if own else limits.get("min_clearance")
+    if own:
+        project.with_suffix(".kicad_dru").write_text(own.written(), encoding="utf-8")
+        limits.update(own.limits)
+    if least:  # KiCad has one number, which none of its rules goes below, and its importers leave the classes at the usual one
+        limits["min_clearance"] = least
+    for kind in classes:
+        if kind.get("clearance") == USUAL or own and least and kind["name"] == "Default":
+            kind["clearance"] = least or None
+    unsaid = [] if least else ["copper and copper"]
+    for key, (usual, between) in LIMITS.items():
+        if limits.get(key, usual) == usual and key not in (own.limits if own else ()):
+            limits[key] = None
+            unsaid.append(between)
+    project.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
+    return Counter([f"the clearance rule {name}: it speaks of more than nets and kinds of copper, EasyEDA has no such rule"
+                    for name in (own.odd if own else ())] + [f"the source gives no gap between {between} for the whole board: EasyEDA's own rule stays" for between in unsaid])
 
 
 def one_project(found: altium.Project, folders: list[Path], project: Path, twin: Path) -> None:
@@ -280,14 +304,18 @@ def designated(board: str, names: dict[str, str]) -> tuple[str, int]:
 
 
 def convert(paths: Iterable[Path], out: Path, editor: str, *, title: str | None = None, kicad_cli: str | None = None,
-            proven: bool = False) -> dict[str, Any]:
-    """Write the project the files make at `out` and return the report, as `kicad_easyeda.convert` does."""
-    files, kicad = gather(paths), kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find(11)
+            proven: bool = False, check: bool = False) -> dict[str, Any]:
+    """Write the project the files make at `out` and return the report, as `kicad_easyeda.convert` does; or, to `check`, compare
+    with them the project that is there."""
+    files = gather(paths)
+    kicad = kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find(0 if files.job else 11)
     with tempfile.TemporaryDirectory() as folder:
         brought = bring(files, Path(folder), kicad)
-        report = kicad_easyeda.convert(brought.board, out, editor, title=title, kicad_cli=kicad, joined=brought.joined,
-                                       alone=brought.joined is None, proven=proven)
-    report["changed"] = [f"{n} x {what}" if n > 1 else what for what, n in brought.changed.items()] + report["changed"]
+        how: dict[str, Any] = {"kicad_cli": kicad, "joined": brought.joined, "alone": brought.joined is None, "proven": proven, "job": files.job}
+        report = kicad_easyeda.check(brought.board, out, editor, **how) if check else \
+            kicad_easyeda.convert(brought.board, out, editor, title=title, **how)
+    if not check:
+        report["changed"] = [f"{n} x {what}" if n > 1 else what for what, n in brought.changed.items()] + report["changed"]
     report["source"] = {"files": [p.name for p in files.paths]}
     if files.altium and files.altium.missing:
         report["source"]["named_in_the_project_but_not_there"] = files.altium.missing

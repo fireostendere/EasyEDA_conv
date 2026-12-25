@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import zipfile
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,13 +21,14 @@ from typing import Any
 import shapely
 from shapely.geometry.base import BaseGeometry
 
-from . import easyeda_editor, gerber, kicad_program
+from . import easyeda_editor, easyeda_pro, gerber, kicad_program, odb
 from .kicad_board import lands_left_out
 from .sexpr import _children, _one, parse
 
 SIDES = {"F.Cu": "TopLayer", "B.Cu": "BottomLayer", "F.Mask": "TopSolderMaskLayer", "B.Mask": "BottomSolderMaskLayer",
          "F.Paste": "TopPasteMaskLayer", "B.Paste": "BottomPasteMaskLayer", "F.SilkS": "TopSilkscreenLayer", "B.SilkS": "BottomSilkscreenLayer"}
 TOLERANCE = 0.02  # mm: how far a point of one picture may lie from the other
+RIM = 0.005  # mm: two programs' chords, and half of the 0.2 mil pen with which EasyEDA draws a round figure
 
 
 @dataclass(frozen=True)
@@ -70,21 +72,18 @@ def bare_board(text: str) -> tuple[str, list[str]]:
 
 
 def bare_project(project: Path, to: Path) -> None:
-    """The same for an EasyEDA project."""
-    with zipfile.ZipFile(project) as old, zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED) as new:
-        for name in old.namelist():
-            data = old.read(name)
-            if name.endswith(".epru"):
-                kept = []
-                for line in data.decode("utf-8").split("\n"):
-                    head, mark, fields = line.partition("||")
-                    kind = json.loads(head)["type"] if mark else ""
-                    if kind == "ATTR":
-                        line = f"{head}||" + re.sub(r'"(key|value)Visible": ?true', r'"\1Visible":false', fields)
-                    if kind not in ("POUR", "POURED", "STRING"):
-                        kept.append(line)
-                data = "\n".join(kept).encode()
-            new.writestr(name, data)
+    """The same for an EasyEDA project, as an archive."""
+    if (text := easyeda_pro.stream(project)) is None:
+        raise ValueError(f"{project.name} is a project of an older editor: save it with EasyEDA Pro 4 first")
+    kept = []
+    for line in text.split("\n"):
+        head, mark, fields = line.partition("||")
+        kind = json.loads(head)["type"] if mark else ""
+        if kind == "ATTR":
+            line = f"{head}||" + re.sub(r'"(key|value)Visible": ?true', r'"\1Visible":false', fields)
+        if kind not in ("POUR", "POURED", "STRING"):
+            kept.append(line)
+    easyeda_pro.pack(to, "bare", "\n".join(kept))
 
 
 def _of_easyeda(project: Path, work: Path, editor: str) -> dict[str, str]:
@@ -111,47 +110,94 @@ def _of_kicad(board: Path, work: Path, kicad_cli: str) -> tuple[list[str], dict[
     out.mkdir()
     text, copper = bare_board(board.read_text(encoding="utf-8"))
     bare.write_text(text, encoding="utf-8")
-    folder, said = show(out) + ("/" if show is str else "\\"), b""
+    folder, said = show(out) + ("/" if show is str else "\\"), ""
     for what in (["gerbers", "--layers", ",".join([*copper, *SIDES, "Edge.Cuts"]), "--no-protel-ext", "--exclude-refdes", "--exclude-value"],
                  ["drill", "--excellon-separate-th"]):
         done = kicad_program.run(kicad_cli, "pcb", "export", *what, "-o", folder, show(bare))
-        said += done.stdout + done.stderr
+        said += kicad_program.said(done)
     found = {p.stem.partition("-")[2].replace("Silkscreen", "SilkS").replace("_", ".") if p.suffix == ".gbr" else p.name: p.read_text(encoding="utf-8")
              for p in out.iterdir() if p.suffix in (".gbr", ".drl")}
     if "Edge.Cuts" not in found:
-        raise ValueError(f"KiCad made no Gerber files: {said.decode('utf-8', 'replace')[-300:]}")
+        raise ValueError(f"KiCad made no Gerber files: {said[-300:]}")
     return copper, found
 
 
-def prove(board: Path, project: Path, kicad_cli: str, editor: str) -> list[Layer]:
-    """The layers of the KiCad `board` and of the EasyEDA `project` (.epro2) made of it, compared as each program makes them."""
+def _bored(files: dict[str, str], last: int) -> dict[tuple[int, int] | None, BaseGeometry]:
+    """The holes of the drill files by the copper layers, counted from 1, that each goes from and to; None are those not plated."""
+    found: dict[tuple[int, int] | None, list[BaseGeometry]] = defaultdict(list, {None: [], (1, last): []})
+    for name, text in files.items():
+        if not name.lower().endswith(".drl"):
+            continue
+        if of_kicad := re.search(r"TF\.FileFunction,(\w+),(\d+),(\d+)", text):
+            plated, span = of_kicad[1] == "Plated", (int(of_kicad[2]), int(of_kicad[3]))
+        elif of_easyeda := re.search(r";Layer: (N?)PTH_(\w+)", text):
+            ends = [{"Top": 1, "Bottom": last}.get(end) or int(end.removeprefix("Inner")) + 1 for end in of_easyeda[2].split("_to_")] \
+                if "_to_" in of_easyeda[2] else (1, last)
+            plated, span = not of_easyeda[1], (ends[0], ends[1])
+        else:
+            raise ValueError(f"the drill file {name} does not say which layers it goes through")
+        found[span if plated else None].append(gerber.drilled(text))
+    return {span: shapely.union_all([shapely.MultiPolygon(), *holes]) for span, holes in found.items()}
+
+
+def _filled(board: BaseGeometry) -> BaseGeometry:
+    """The board without its cut-outs."""
+    return shapely.union_all([shapely.Polygon(part.exterior) for part in shapely.get_parts(board)])
+
+
+def _of_job(job: odb.Job) -> tuple[list[str], dict[str, BaseGeometry], dict[tuple[int, int] | None, BaseGeometry], BaseGeometry]:
+    """The same of an ODB++ job, which is itself what a factory gets: its copper layers, pictures, holes and board."""
+    pictures: dict[str, BaseGeometry] = defaultdict(shapely.MultiPolygon)
+    for layer in job.layers:
+        if name := job.called.get(layer.name):
+            pictures[name] = pictures[name].union(layer.picture)
+    copper = [layer.name for layer in job.copper]
+    bored: dict[tuple[int, int] | None, list[BaseGeometry]] = defaultdict(list, {None: [], (1, len(copper)): []})
+    for hole in job.holes.values():
+        bored[(copper.index(hole.span[0]) + 1, copper.index(hole.span[1]) + 1) if hole.plated else None].append(hole.area)
+    return [job.called[name] for name in copper], pictures, {span: shapely.union_all([shapely.MultiPolygon(), *own]) for span, own in bored.items()}, job.inside
+
+
+def prove(board: Path, project: Path, kicad_cli: str, editor: str, job: odb.Job | None = None) -> list[Layer]:
+    """The layers of the KiCad `board` and of the EasyEDA `project` made of it, compared as each program makes them. If the
+    board was made of an ODB++ `job`, that stands for it."""
     work = easyeda_editor._workplace()
     try:
         with ThreadPoolExecutor(1) as aside:
             theirs = aside.submit(_of_easyeda, project, work, editor)
-            copper, ours = _of_kicad(board, work, kicad_cli)
+            if job:
+                copper, here, holes, inside = _of_job(job)
+            else:
+                copper, ours = _of_kicad(board, work, kicad_cli)
+                here, holes, inside = {name: gerber.picture(ours[name]) for name in [*copper, *SIDES]}, _bored(ours, len(copper)), gerber.surface(ours["Edge.Cuts"])
             files = theirs.result()
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    nothing = shapely.MultiPolygon()
-    drills = {"PTH": r"[-_]PTH", "NPTH": r"NPTH", "through": r"PTH(_Through.*)?\.drl$"}  # KiCad's names and EasyEDA's
-    bored = [{word: shapely.union_all([nothing, *(gerber.drilled(text) for name, text in made.items() if name.lower().endswith(".drl") and re.search(mark, name, re.I))])
-              for word, mark in drills.items()} for made in (ours, files)]
+    nothing, through = shapely.MultiPolygon(), (1, len(copper))
+    bored = [holes, _bored(files, len(copper))]
     named = lambda word: next((t for n, t in files.items() if re.search(rf"_{word}\.", n)), "")  # noqa: E731
     found = []
 
+    opened = odb.ROUND if job else TOLERANCE  # other tools leave the corners of an opening sharp, EasyEDA rounds them by the margin
+
     def add(name: str, here: BaseGeometry, there: BaseGeometry) -> None:
-        found.append(Layer(name, here, there, gerber.compare(here, there, TOLERANCE)))
+        found.append(Layer(name, here, there, gerber.compare(here, there, opened if name.endswith(("Mask", "Paste")) else TOLERANCE)))
 
     inner = [n for n in copper if n not in SIDES]
     names = ("F.SilkS", "F.Paste", "F.Mask", "F.Cu", *inner, "B.Cu", "B.Mask", "B.Paste", "B.SilkS")
-    pictures = {name: [gerber.picture(ours[name]), gerber.picture(named(SIDES.get(name) or f"InnerLayer{inner.index(name) + 1}"))] for name in names}
+    pictures = {name: [here[name], gerber.picture(named(SIDES.get(name) or f"InnerLayer{inner.index(name) + 1}"))] for name in names}
+    edges = [inside, gerber.surface(named("BoardOutlineLayer"))]
     for name in names:
-        # copper in a hole through the board and the mask in one that is not plated go with the drill, and what two programs'
-        # chords leave at its rim; the silkscreen is not printed where the mask is open
-        away = [shapely.buffer(b["through" if name.endswith(".Cu") else "NPTH"], 0.002) for b in bored] if name.endswith((".Cu", ".Mask")) else \
-            pictures[f"{name[0]}.Mask"] if name.endswith(".SilkS") else [nothing, nothing]
+        # copper in a hole through the board and the mask where there is no board go with the drill, and what two programs' chords
+        # leave at the rim; the silkscreen is not printed where the mask is open, nor is a hair of it left where both end
+        if name.endswith(".Cu"):
+            away = [shapely.buffer(b[None].union(b[through]), 0.002) for b in bored]
+        elif name.endswith(".Mask"):
+            away = [shapely.buffer(b[None].union(_filled(edge).difference(edge)), RIM) for b, edge in zip(bored, edges)]
+        else:
+            away = [shapely.buffer(shapely.union_all(pictures[f"{name[0]}.Mask"]), opened) if name.endswith(".SilkS") else nothing] * 2
         add(name, *(p.difference(a) for p, a in zip(pictures[name], away)))
-    add("plated holes", *(b["PTH"] for b in bored))
-    add("edge, cut-outs and holes not plated", *(gerber.surface(t).difference(b["NPTH"]) for t, b in zip((ours["Edge.Cuts"], named("BoardOutlineLayer")), bored)))
+    for span in sorted({span for b in bored for span in b if span}, key=lambda span: (span != through, span)):
+        add("plated holes" if span == through else f"plated holes, copper layers {span[0]} to {span[1]}", *(b.get(span, nothing) for b in bored))
+    add("edge, cut-outs and holes not plated", *(edge.difference(b[None]) for edge, b in zip(edges, bored)))
     return found

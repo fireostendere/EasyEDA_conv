@@ -225,6 +225,18 @@ def test_nets_are_worked_out_from_where_pins_and_wires_lie(project):
     assert wire.ends[0].kind == "Pin" and sch.parts[str(wire.ends[0].obj)].refdes == "R1" and wire.ends[1].kind == "Wire"
 
 
+def test_a_section_without_pins_has_none(project, tmp_path):
+    """A frame drawn as a section of its own is not taken for the first section that has pins."""
+    more = {"SYMBOL/sym-j.esym": [["PART", "J.2", {}]], "SHEET/sch1/1.esch": [
+        ["COMPONENT", "s8", "J.2", 500, 500, 0, 0, {}, 0], *(["ATTR", f"s8{key}", "s8", key, value, None, None, None]
+                                                             for key, value in (("Symbol", "sym-j"), ("Designator", "J1")))]}
+    path = tmp_path / "bare.epro"
+    with zipfile.ZipFile(project) as old, zipfile.ZipFile(path, "w") as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name).decode() + "\n" + text(more.get(name, [])))
+    assert {p.section: len(p.pins) for p in read_schematic(path).parts.values() if p.refdes == "J1"} == {"J.1": 2, "J.2": 0}
+
+
 def test_an_outline_drawn_in_pieces_is_one_ring(tmp_path, epro):
     out = tmp_path / "pieces.epro"
     pieces = [["POLY", "o1", 0, "", 11, 4, [0, 0, "L", 2000, 0, 2000, 1000], 0], ["POLY", "o2", 0, "", 11, 4, [0, 1000, "L", 0, 2], 0],
@@ -529,6 +541,24 @@ def test_lands_differ_from_layer_to_layer(epro, tmp_path):
     pads = {p.number: p for p in read_board(tmp_path / "lands.epro2").pads if p.owner == "J1"}
     assert {i: land and near(land.box[2] - land.box[0], 80 * MIL) for i, land in pads["1"].lands.items()} == {2: None, 3: True}
     assert pads["1"].layers is None and pads["2"].lands == {1: None}
+
+
+def test_a_margin_next_to_one_the_record_gives(tmp_path):
+    """As the editor's own Gerbers have it: a pad's missing margins are 0 next to one that is there, a via has both or neither."""
+    land = [None, ["RECT", 30, 30, 0], [], 0, 0, 0, 1, 0]
+    rows = board() + [["RULE", "9", "mask", 1, ["mm", 2, 2, 3, 3]], ["RULE", "8", "paste", 1, ["mm", -1, -1]],
+                      ["VIA", "v1", 0, "A", "", 100, 500, 12, 24, 0, None, 5], ["VIA", "v2", 0, "B", "", 200, 500, 12, 24, 0, -1000, 5],
+                      ["PAD", "p1", 0, "GND", 1, "7", 1700, 800, 0, *land, 4, None, None, None], ["PAD", "p2", 0, "GND", 1, "8", 1600, 800, 0, *land, *[None] * 4],
+                      ["PAD", "p3", 0, "GND", 12, "9", 1500, 800, 0, ["ROUND", 20, 20], *land[1:], -1000, None, 0, 0]]
+    with zipfile.ZipFile(tmp_path / "margins.epro", "w") as z:
+        z.writestr("project.json", json.dumps({"pcbs": {"b1": "PCB1"}, "footprints": {"fp-r": {"title": "R0603"}}}))
+        z.writestr("PCB/b1.epcb", text(rows))
+        z.writestr("FOOTPRINT/fp-r.efoo", text(R0603))
+        z.writestr("FOOTPRINT/fp-j.efoo", text(HEADER))
+    found = {p.number or p.net: tuple(None if v is None else round(v / MIL, 6) for v in p.openings) for p in read_board(tmp_path / "margins.epro").pads
+             if p.via or p.owner == "board"}
+    assert found == {"SIG": (3, 3, None, None), "A": (3, 3, None, None), "B": (None, 5, None, None), "1": (2, 2, None, None),
+                     "7": (4, None, 0, None), "8": (2, None, -1, None), "9": (None, 0, None, None)}
 
 
 def test_the_keep_outs_of_a_stream_are_read(tmp_path):

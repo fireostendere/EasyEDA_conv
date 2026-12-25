@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
@@ -148,6 +148,39 @@ def keyholed(ring: Sequence[Point], holes: Iterable[Sequence[Point]]) -> list[Po
     return ring
 
 
+def seamed(ring: Sequence[Point], holes: Sequence[Sequence[Point]]) -> list[Point]:
+    """One ring for an area with holes, as KiCad writes them: a seam without width leads into each hole and back out."""
+    wound = lambda r, way: list(r) if (signed_area(r) > 0) == way else list(r)[::-1]  # noqa: E731
+    rings = [wound(ring, True), *(wound(h, False) for h in holes)]
+    if len(rings) == 1:
+        return rings[0]
+    edges = [(i, k, a, b) for i, r in enumerate(rings) for k, (a, b) in enumerate(zip(r, r[1:] + r[:1]))]
+    tree = shapely.STRtree(shapely.linestrings([(a, b) for *_, a, b in edges]))
+    right = max(x for x, _ in rings[0]) + 1.0
+    starts = [0, *(max(range(len(r)), key=lambda k, r=r: r[k][0]) for r in rings[1:])]
+    seams: dict[int, dict[int, list[tuple[Point, int]]]] = {}
+    for i in range(1, len(rings)):
+        x, y = rings[i][starts[i]]
+        met = []
+        for e in tree.query(shapely.box(x, y, right, y)):
+            j, k, a, b = edges[e]
+            if j != i and (a[1] > y) != (b[1] > y) and (at := a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) >= x - 1e-9:
+                met.append((at, j, k))
+        if not met:
+            raise ValueError("a hole that is not inside its outline")
+        at, j, k = min(met)
+        seams.setdefault(j, {}).setdefault(k, []).append(((at, y), i))
+    whole: dict[int, list[Point]] = {}
+    for i in sorted(range(len(rings)), key=lambda i: math.inf if not i else rings[i][starts[i]][0]):  # a seam leads to the right
+        r, found = rings[i], []
+        for k in (*range(starts[i], len(r)), *range(starts[i])):
+            found.append(r[k])
+            for at, inner in sorted(seams.get(i, {}).get(k, ()), key=lambda s, a=r[k]: math.dist(a, s[0])):
+                found += [at, *whole.pop(inner), at]
+        whole[i] = [*found, r[starts[i]]] if i else found
+    return whole[0]
+
+
 def merged(shapes: Sequence[Sequence[Sequence[Point]]]) -> list[list[Point]]:
     """The outlines of the area some shapes cover together: counter-clockwise around it, clockwise around holes.
     A shape is its rings; what lies in an odd number of them belongs to it."""
@@ -235,10 +268,13 @@ class Shape:
 
     @cached_property
     def bone(self) -> Any:
-        """The points alone, without the pen, as shapely has them."""
+        """The points alone, without the pen, as shapely has them. An area whose ring has seams has holes here."""
         if len(self.points) == 1:
             return shapely.Point(self.points[0])
-        return shapely.Polygon(self.points) if self.filled and len(self.points) > 2 else shapely.LineString(self.points)
+        if not self.filled or len(self.points) < 3:
+            return shapely.LineString(self.points)
+        area = shapely.Polygon(self.points)
+        return area if area.is_valid else shapely.make_valid(area, method="structure", keep_collapsed=False)
 
     def centre(self) -> Point:
         return ((self.box[0] + self.box[2]) / 2.0, (self.box[1] + self.box[3]) / 2.0)
@@ -307,11 +343,11 @@ class Grid:
         return sorted(i for i in found if box_gap(box, self._boxes[i]) <= reach)
 
 
-def solid(ring: Sequence[Point], pen: float = 0.0) -> list[list[Point]]:
-    """The areas KiCad fills for a ring, a plain ring each: all it goes round more often one way than the other, and what a
-    round pen of radius `pen` adds around it. An area with holes is a ring that leads into each and back on one line."""
+def solid(ring: Sequence[Point], pen: float = 0.0, joined: Callable[..., list[Point]] = keyholed) -> list[list[Point]]:
+    """The areas KiCad fills for a ring, a ring each: all it goes round more often one way than the other, and what a round
+    pen of radius `pen` adds around it. `joined` makes one ring of an area and its holes."""
     if len(ring) < 3 or not pen and shapely.Polygon(ring).is_valid:
         return [list(ring)]
     plain = shapely.make_valid(shapely.Polygon(ring), method="structure", keep_collapsed=False).buffer(pen)
-    return [keyholed(p.exterior.coords[:-1], [hole.coords[:-1] for hole in p.interiors])
+    return [joined(p.exterior.coords[:-1], [hole.coords[:-1] for hole in p.interiors])
             for p in shapely.get_parts(plain) if p.geom_type == "Polygon" and p.area > 1e-6]

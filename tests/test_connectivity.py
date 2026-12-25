@@ -20,5 +20,8 @@ def test_a_net_is_open_until_copper_joins_its_pads():
     assert open_nets(board) == {"A"}
     track = Segment("A", layer, 0.2, (0.0, 0.0), (5.0, 0.0), 0)
     assert open_nets(replace(board, segments=[track])) == set()
-    assert open_nets(replace(board, segments=[replace(track, net="B")])) == {"A"}  # copper of another net joins nothing
+    assert open_nets(replace(board, segments=[replace(track, net="B")])) == {"A", "B"}  # copper of another net joins nothing
     assert open_nets(replace(board, segments=[track], pads=[*board.pads, dot(9.0, "via", True)])) == {"A"}  # a via off its net
+    short = replace(track, a=(0.4, 0.0))  # it ends on the land, where there is one, and not at the hole
+    assert open_nets(replace(board, segments=[short])) == set()
+    assert open_nets(replace(board, segments=[short], pads=[replace(board.pads[0], lands={layer: None}), board.pads[1]])) == {"A"}

@@ -14,7 +14,7 @@ import shapely
 from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
 from .easyeda_pro import _arc, _rings
 from .figures import HAIR, LAYERS, Bows, Figure, Run, bows, circle, line_of, rounded, straight
-from .geom import Point, Shape, box_of, keyholed, merged, point_segment_distance, polygon_area, signed_area, solid, stroke, transform
+from .geom import Point, Shape, box_of, keyholed, merged, point_segment_distance, polygon_area, seamed, signed_area, solid, stroke, transform
 from .kicad_11 import as_ten
 from .sexpr import _all, _one, parse
 
@@ -286,7 +286,7 @@ def read_board(path: Path) -> Board:
     waiting: list[tuple[Pad, set[int]]] = []  # with the layers they have a land on only where something of their net comes to the hole
     firm: dict[int, set[int]] = {}  # by the id of such a pad, the layers it has a land on whatever comes
 
-    def lands(node: list[Any], pad: Pad, placed: Callable[[list[Any], list[Any]], Shape]) -> None:
+    def lands(node: list[Any], pad: Pad, placed: Callable[[list[Any], list[Any]], Shape | None]) -> None:
         """The layers on which a drilled pad or a via has a land of its own, or none."""
         for own in _all(_one_list(node, "padstack"), "layer"):
             for layer in range(1, len(copper) - 1) if own[1] == "Inner" else [index[str(own[1])]] if own[1] in index else []:
@@ -325,7 +325,7 @@ def read_board(path: Path) -> Board:
             arcs.update(bows(runs))
             footprint_copper.extend((owner, layer, Shape(tuple(line_of(runs)), width / 2)) for layer in on)
             return
-        rings = solid(points := line_of(runs)[:-1], width / 2 if width > HAIR else 0.0)
+        rings = solid(points := line_of(runs)[:-1], width / 2 if width > HAIR else 0.0, seamed if owner == "copper shape" else keyholed)
         if rings != [points]:
             holed.add("copper shapes" if owner == "copper shape" else "copper in footprints")
         for shape in (Shape(tuple(ring), filled=True) for ring in rings):
@@ -434,7 +434,8 @@ def read_board(path: Path) -> Board:
                         Shape((at,), size / 2), at, bore, via=True,
                         openings=(*(None if shut or not through and end not in ends else swell
                                     for shut, end in zip(_tented(item, covered), (0, len(copper) - 1))), None, None)))
-        lands(item, pads[-1], lambda own, _, at=at: Shape((at,), _one(own, "size")[0] / 2))
+        # one no larger than the hole goes with it
+        lands(item, pads[-1], lambda own, _, at=at, bore=bore: Shape((at,), size / 2) if (size := _one(own, "size")[0]) > bore + 1e-4 else None)
         holes.append((at, bore, "via"))
     for item in _all(tree, "zone"):
         zone(item)

@@ -4,11 +4,13 @@ What is written is read back and compared with the source: if a net, a pad, a tr
 file is written. Then EasyEDA's own Gerber files are compared with KiCad's of the source, layer by layer.
 
   easyeda-conv board.PcbDoc --out project.eprj2 --report report.html
+  easyeda-conv board.PcbDoc --check project.eprj2     compare a project that is there, whoever converted it
   easyeda-conv doctor        what the conversions need, and what of it is here"""
 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import shutil
 import subprocess
@@ -17,21 +19,25 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, diptrace_easyeda, easyeda_editor, easyeda_kicad, foreign, kicad_11, kicad_easyeda, kicad_program, report
+from . import __version__, diptrace_easyeda, easyeda_editor, easyeda_kicad, foreign, kicad_11, kicad_easyeda, kicad_program, odb, report
 
 EASYEDA = {".eprj3", ".eprj2", ".epro2", ".eprj", ".epro"}
 KICAD = {".kicad_pcb", ".kicad_pro", ".kicad_sch"}
 DIPTRACE = {".dipxml", ".dchxml"}
-DIFFERS = 3  # the exit code when the project is written and a layer of its Gerber files is not the source's
+DIFFERS = 3  # the exit code when a project is there, but a layer of its Gerber files, a net or an object is not the source's
 
 
 def convert(paths: Iterable[Path], out: Path, *, title: str | None = None, editor: str | None = None, kicad_cli: str | None = None,
-            proven: bool = True) -> dict[str, Any]:
+            proven: bool = True, check: bool = False) -> dict[str, Any]:
     """Convert a project by what its files are, and return the report. Raises ValueError, and writes nothing, when the project
-    read back is not the source's."""
+    read back is not the source's. To `check`, compare the EasyEDA project that is at `out` with its source, whoever made it."""
     paths = [Path(p) for p in paths]
     kinds = {p.suffix.partition("#")[0].lower() for p in paths}  # project.eprj2#Board names one of several boards
     kicad, easyeda = kicad_cli, editor
+    if check and kinds <= EASYEDA | DIPTRACE:
+        raise ValueError("a project is checked against files that KiCad reads")
+    if check and not out.is_file():
+        raise ValueError(f"{out} is not a file")
     if kinds <= EASYEDA:
         if len(paths) > 1:
             raise ValueError("one EasyEDA project at a time")
@@ -54,10 +60,13 @@ def convert(paths: Iterable[Path], out: Path, *, title: str | None = None, edito
             if not board.is_file():
                 raise ValueError(f"{board} is not there: a KiCad project is converted with its board")
             kicad = kicad or kicad_program.find(11 if kicad_11.version(board.read_text(encoding="utf-8")) > kicad_11.KICAD_10 else 0)
-            made = kicad_easyeda.convert(board, out, easyeda, title=title, kicad_cli=kicad, proven=proven)
+            made = kicad_easyeda.check(board, out, easyeda, kicad_cli=kicad, proven=proven) if check else \
+                kicad_easyeda.convert(board, out, easyeda, title=title, kicad_cli=kicad, proven=proven)
         else:
-            kicad = kicad or kicad_program.find(11)
-            made = foreign.convert(paths, out, easyeda, title=title, kicad_cli=kicad, proven=proven)
+            kicad = kicad or kicad_program.find(0 if odb.is_job(paths[0]) else 11)
+            made = foreign.convert(paths, out, easyeda, title=title, kicad_cli=kicad, proven=proven, check=check)
+    if only := (made.get("editor") or made.get("kicad_check") or {}).get("OPEN_ONLY_HERE"):
+        made["differs"] = [*made.get("differs", ()), f"connections: joined in the source, open here by the DRC: {', '.join(only)}"]
     programs = [f"easyeda-conv {__version__}", *([f"KiCad {kicad_program.version(kicad_program.local(kicad))}"] if kicad else []),
                 *([f"EasyEDA Pro {easyeda_editor.version(kicad_program.local(easyeda))}"] if easyeda else [])]
     return {"title": title or out.stem, "source": {"files": [p.name for p in paths]}, **made, "made_with": programs}
@@ -80,7 +89,7 @@ def doctor() -> int:
     for what, look in wants:
         try:
             print(f"ok       {what}: {look()}")
-        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
             missing += 1
             print(f"missing  {what}: {error}")
     return 2 if missing else 0
@@ -88,12 +97,17 @@ def doctor() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):  # into a file or a pipe Windows writes the letters of its own language alone
+            stream.reconfigure(errors="replace")
     if argv == ["doctor"]:
         return doctor()
     parser = argparse.ArgumentParser(prog="easyeda-conv", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", type=Path, nargs="+", help="the project's file, or its board and sheets; one of them is enough where the "
                         "others lie beside it under the same name")
-    parser.add_argument("--out", type=Path, required=True, help="what to write: .epro2 (an archive to import), .eprj2 or .eprj3 (with the "
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument("--check", type=Path, metavar="PROJECT", help="write no project, compare this one (.epro2, .eprj2 or .eprj3) with its source")
+    what.add_argument("--out", type=Path, help="what to write: .epro2 (an archive to import), .eprj2 or .eprj3 (with the "
                         "copper poured, and checked by the editor); for an EasyEDA project, the new folder of the KiCad project")
     parser.add_argument("--title", help="the project's name (default: the name of --out)")
     parser.add_argument("--report", type=Path, action="append", default=[], help="write what was compared and changed: .html with pictures, or .json")
@@ -104,15 +118,16 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if odd := [p for p in args.report if p.suffix.lower() not in (".html", ".json")]:
             raise ValueError(f"--report must end in .html or .json: {odd[0]}")
-        made = convert(args.files, args.out, title=args.title, editor=args.editor, kicad_cli=args.kicad_cli, proven=not args.no_proof)
-    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+        made = convert(args.files, args.out or args.check, title=args.title, editor=args.editor, kicad_cli=args.kicad_cli, proven=not args.no_proof,
+                       check=bool(args.check))
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     for file in args.report:
         file.write_text(report.page(made) if file.suffix.lower() == ".html" else
                         json.dumps(made, ensure_ascii=False, indent=1, default=lambda layer: layer.facts()) + "\n", encoding="utf-8")
     print("\n".join(report.lines(made)))
-    return DIFFERS if any(not layer.off.same for layer in made.get("proof") or ()) else 0
+    return DIFFERS if made.get("differs") or any(not layer.off.same for layer in made.get("proof") or ()) else 0
 
 
 if __name__ == "__main__":

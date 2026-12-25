@@ -2,29 +2,60 @@
 
 from __future__ import annotations
 
+import atexit
+import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 
-def run(program: str, *args: str, timeout: int = 600) -> subprocess.CompletedProcess[bytes]:
+def start(*command: str, **more: Any) -> subprocess.CompletedProcess[bytes]:
+    """The command, again where WSL under load gave up waiting for the Windows program to come up."""
+    for _ in range(3):
+        done = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, **more)
+        if b"UtilAcceptVsock" not in done.stdout + done.stderr:
+            break
+    return done
+
+
+@lru_cache
+def _settings(program: str) -> dict[str, str]:
+    """An environment in which KiCad finds settings of ours instead of the user's: it speaks English and writes numbers with a
+    point. In the language of a Russian Windows it writes rules with 0,762 mm, which it cannot read itself."""
+    folder = Path(tempfile.mkdtemp(prefix="easyconv-kicad-"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    own = folder / ".".join(version(program).split(".")[:2])
+    own.mkdir(exist_ok=True)
+    (own / "kicad_common.json").write_text(json.dumps({"system": {"language": "English"}}), encoding="utf-8")
+    return {**os.environ, "KICAD_CONFIG_HOME": str(folder), "WSLENV": f"{os.environ.get('WSLENV', '')}:KICAD_CONFIG_HOME/p"}  # WSL names it as Windows does
+
+
+def run(program: str, *args: str, timeout: int = 600, own: bool = True) -> subprocess.CompletedProcess[bytes]:
     """The command, again where it breaks down: the test builds of KiCad 11 do so at random. Codes from 5 on are not KiCad's
     own but the system's: a memory error of Windows is 5 as WSL sees it."""
     for _ in range(3):
-        done = subprocess.run([program, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout)
+        done = start(program, *args, timeout=timeout, env=_settings(program) if own else None)
         if done.returncode in range(5):
             break
     return done
+
+
+def said(done: subprocess.CompletedProcess[bytes]) -> str:
+    """The end of what a command printed, with the names of files instead of their paths."""
+    text = (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r", "").strip()
+    return re.sub(r"'[^'\n]*[\\/]([^'\\/\n]+)'", r"'\1'", text)[-600:]
 
 
 @lru_cache
 def version(program: str) -> str:
     """What a KiCad calls its release, nothing for a program that does not say."""
     try:
-        return run(program, "version", timeout=60).stdout.decode("ascii", "replace").strip()
+        return run(program, "version", timeout=60, own=False).stdout.decode("ascii", "replace").strip()
     except OSError:
         return ""
 

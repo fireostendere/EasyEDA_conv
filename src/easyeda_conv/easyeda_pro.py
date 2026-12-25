@@ -28,11 +28,12 @@ import shapely
 from . import easyeda_history, figures
 from .board_reader import Board, BoardText, Pad, Pour, Segment, rounded_rectangle
 from .figures import Figure
-from .geom import Point, Shape, point_segment_distance, polygon_area, transform
+from .geom import Point, Shape, point_segment_distance, polygon_area, seamed, signed_area, transform
 from .schematic_reader import Net, Part, Pin, Schematic, Sheet, Wire, WireEnd
 
 SUFFIXES = (".epro", ".eprj", ".eprj2", ".epro2", ".eprj3")
 MIL = 0.0254
+VERSION = "4.1.128"  # of the editor whose blank project easyeda_blank.jsonl is
 ARC_STEP = math.radians(15)  # an arc is laid as chords no longer than this turn
 TOP, BOTTOM, OUTLINE, MULTI = 1, 2, 11, 12
 CLOSED = -1000  # mil: an opening shrunk by so much is none
@@ -83,20 +84,49 @@ def _rows(text: str) -> Rows:
     return rows
 
 
+def _database(path: Path) -> sqlite3.Connection:
+    # immutable: the editor may hold the file open, and nothing here may write to it
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+
+
+def stream(path: Path) -> str | None:
+    """The records of a project as editors 3 and 4 write them, one a line; None for an older project."""
+    data = path.read_bytes()
+    if data.startswith(b"SQLite format 3"):
+        db = _database(path)
+        try:
+            return easyeda_history.read(db)  # `documents` is then what the project was before its first save in editor 4
+        except (sqlite3.Error, TypeError) as error:
+            raise ValueError(f"{path}: the project's saved history cannot be read: {error}") from error
+        finally:
+            db.close()
+    if path.suffix.lower() == ".eprj3":  # the index of a folder with a file for each page and each board
+        files = [p for shape in ("sch/*/*.ecfg", "sch/*/*.esch2", "pcb/*.epcb2") for p in sorted(path.parent.glob(shape))]
+        config = json.loads(data).get("config")  # until the editor saves the project for the first time
+        return "\n".join([config if isinstance(config, str) else "", *(p.read_text(encoding="utf-8") for p in files)])
+    if not zipfile.is_zipfile(path):
+        raise ValueError(f"{path}: not an EasyEDA Pro project (.epro or .epro2 archive, .eprj or .eprj2 database, .eprj3 folder's index)")
+    with zipfile.ZipFile(path) as archive:  # the archive of editor 3: one stream of records with named fields
+        return next((archive.read(n).decode("utf-8") for n in sorted(archive.namelist()) if n.endswith(".epru")), None)
+
+
+def pack(path: Path, title: str, text: str) -> None:
+    """Write records as an archive the editor imports."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("project2.json", json.dumps({"title": title, "cbb_project": False, "editorVersion": VERSION,
+                                                      "introduction": "", "description": "", "custom_tags": ""}))
+        archive.writestr(title + ".epru", text)
+
+
 def load(path: Path) -> Project:
     data = path.read_bytes()
     project = Project(path, hashlib.sha256(data).hexdigest())
+    if (text := stream(path)) is not None:
+        _stream(project, text)
+        return project
     if data.startswith(b"SQLite format 3"):
-        # immutable: the editor may hold the file open, and nothing here may write to it
-        db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+        db = _database(path)
         try:
-            try:
-                stream = easyeda_history.read(db)
-            except (sqlite3.Error, TypeError) as error:
-                raise ValueError(f"{path}: the project's saved history cannot be read: {error}") from error
-            if stream is not None:  # `documents` is then what the project was before its first save in editor 4
-                _stream(project, stream)
-                return project
             kinds = {1: project.sheets, 3: project.boards}
             for uuid, title, kind, text in db.execute("select uuid, title, docType, dataStr from documents"):
                 if kind in kinds:
@@ -135,19 +165,8 @@ def load(path: Path) -> Project:
         finally:
             db.close()
         return project
-    if path.suffix.lower() == ".eprj3":  # the index of a folder with a file for each page and each board
-        files = [p for shape in ("sch/*/*.ecfg", "sch/*/*.esch2", "pcb/*.epcb2") for p in sorted(path.parent.glob(shape))]
-        config = json.loads(data).get("config")  # until the editor saves the project for the first time
-        _stream(project, "\n".join([config if isinstance(config, str) else "", *(p.read_text(encoding="utf-8") for p in files)]))
-        return project
-    if not zipfile.is_zipfile(path):
-        raise ValueError(f"{path}: not an EasyEDA Pro project (.epro or .epro2 archive, .eprj or .eprj2 database, .eprj3 folder's index)")
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
-        stream = sorted(n for n in names if n.endswith(".epru"))
-        if stream:  # the archive of editor 3: one stream of records with named fields
-            _stream(project, archive.read(stream[0]).decode("utf-8"))
-            return project
         if "project.json" not in names:
             raise ValueError(f"{path}: no project.json; this EasyEDA archive is not the .epro export")
         index = json.loads(archive.read("project.json"))
@@ -668,8 +687,9 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
     solder, paste = usual.get("9", [None, 2, 2, None, None]), usual.get("8", [None, 0, 0])
 
     def openings(said: list[Any], rule: list[Any], under: bool = False, sides: Iterable[int] = (TOP, BOTTOM)) -> tuple[float | None, ...]:
-        """What a pad's or a via's record leaves open above and below, as mm wider than the land; None where nothing."""
-        found = [rule[i] if i >= len(said) or said[i] is None else said[i] for i in range(len(rule))]
+        """What a pad's or a via's record leaves open above and below, as mm wider than the land; None where nothing. The rule
+        holds for a record that gives no margin of its own; next to one it gives, the editor takes those it does not for 0."""
+        found = [(said[i] or 0.0) if i < len(said) else 0.0 for i in range(len(rule))] if any(v is not None for v in said) else rule
         found = [None if v is None or v <= CLOSED or (TOP, BOTTOM)[i % 2] not in sides else v * MIL for i, v in enumerate(found)]
         return tuple([found[i ^ 1] for i in range(len(found))] if under else found)
 
@@ -705,7 +725,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
             box = shape.box
             if len(row) > 15 and not row[15] and max(box[2] - box[0], box[3] - box[1]) <= max(hole[1], hole[2]) * MIL + 1e-3:
                 less = (min(box[2] - box[0], box[3] - box[1]) - size) / 2  # the mask opens about the land, which may be smaller than the hole
-                bare.append((owner, at_mm, *(None if o is None else o + less for o in openings(row[17:19], solder[1:3], under))))
+                bare.append((owner, at_mm, *(None if o is None else o + less for o in openings(row[17:21], solder[1:3], under))))
                 return  # not plated and no land around it: a hole without copper
         on, lands = copper(layer), dict[int, Shape | None](dict.fromkeys(layers, shape))
         if on is None and size:  # a land no larger than its hole leaves no copper on the layers it is for
@@ -714,8 +734,9 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
                 lands.update(dict.fromkeys([i for ident, i in index.items() if first <= (FLIP.get(ident, ident) if under else ident) <= last],
                                            None if none else land_of(_shape_of(land))))
             lands.update(hidden(row[22:]))
-        pads.append(Pad(owner, number, net, on, shape, at_mm, size, angle=turn + (-own if under else own), openings=openings(
-            row[17:21], [*solder[1:3], *([None, None] if size else paste[1:3])], under, (row[4],) if row[4] in (TOP, BOTTOM) else (TOP, BOTTOM))))
+        opened = openings(row[17:21], [*solder[1:3], *([] if size else paste[1:3])], under, (row[4],) if row[4] in (TOP, BOTTOM) else (TOP, BOTTOM))
+        pads.append(Pad(owner, number, net, on, shape, at_mm, size, angle=turn + (-own if under else own),
+                        openings=(*opened, None, None)[:4]))  # the stencil never opens over a hole
         if on is None and size:
             pads[-1] = pads[-1].with_lands(lands)
 
@@ -794,7 +815,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
         at = (row[5] * MIL, row[6] * MIL)
         hole, size = row[7] * MIL, row[8] * MIL
         on = spans.get(row[4])
-        pads.append(Pad("via", "", row[3] or None, on, Shape((at,), size / 2), at, hole, via=True, openings=(*openings(row[10:12], solder[3:5], sides=[
+        pads.append(Pad("via", "", row[3] or None, on, Shape((at,), size / 2), at, hole, via=True, openings=(*openings([] if None in row[10:12] else row[10:12], solder[3:5], sides=[
             side for side in (TOP, BOTTOM) if on is None or index[side] in on]), None, None), lands=hidden(row[12:])))
         holes.append((at, hole, "via"))
 
@@ -840,10 +861,10 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
             holes.append(((hx * MIL, hy * MIL), 2 * r * MIL, "board"))
         elif row[4] == MULTI and paths_of(row):  # a cut-out of the board
             cut.append(tuple(_line(paths_of(row)[0])[:-1]))
-        ring = _path(paths_of(row)[0])[0] if row[4] in index and paths_of(row) else []
-        if len(ring) >= 3:
-            # shortcut: holes cut in a fill (its further paths) are not kept, read them when a board has one
-            shape = Shape(tuple(_mm(ring)), filled=True)
+        rings = [r for path in paths_of(row) if len(r := _path(path)[0]) >= 3] if row[4] in index else []
+        if rings:
+            inside = [r for r in rings[1:] if (signed_area(r) > 0) != (signed_area(rings[0]) > 0)]  # of one turned like the outline EasyEDA makes copper
+            shape = Shape(tuple(_mm(seamed(rings[0], inside) if inside else rings[0])), filled=True)
             pads.append(Pad("copper shape", str(row[1]), row[3] or None, frozenset({index[row[4]]}), shape, shape.centre(),
                             copper=True))
             drawn_copper += 1
@@ -940,6 +961,7 @@ def _symbol(rows: Rows) -> tuple[int, dict[str, list[tuple[list[Any], dict[str, 
     for row in rows:
         if row[0] == "PART":
             section = str(row[1] or "")
+            sections.setdefault(section, [])
         elif row[0] == "PIN":
             by_id[row[1]] = {}
             sections.setdefault(section, []).append((row, by_id[row[1]]))
@@ -1037,7 +1059,7 @@ def read_schematic(path: Path, *, name: str | None = None) -> Schematic:
             # a mirrored symbol is turned first and then mirrored left to right: the same as mirroring it and
             # turning it the other way (every pin of a real sheet lands on the net its board names this way)
             turn = math.radians(-rot if mirror else rot)
-            for row, facts in sections.get(section) or next(iter(sections.values()), []):
+            for row, facts in sections.get(section, next(iter(sections.values()), [])):
                 # the point a wire lands on is the pin's own x, y; its line runs `length` from there into the symbol
                 tip = transform((row[4], row[5]), at=(x, y), angle=turn, flip_x=mirror)
                 reach = math.radians(row[7] or 0.0)

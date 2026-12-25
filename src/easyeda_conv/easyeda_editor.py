@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import re
@@ -12,6 +13,8 @@ import subprocess
 import tempfile
 import time
 from collections import Counter
+from collections.abc import Collection
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +45,13 @@ def version(editor: str) -> str:
 
 
 def node() -> str:
-    """Node.js, which runs the importers that come with the editor."""
+    """Node.js, which runs the importers that come with the editor: the one installed with this package, else that on PATH."""
+    if (spec := find_spec("nodejs_wheel")) and spec.origin:
+        own = Path(spec.origin).parent / ("node.exe" if os.name == "nt" else "bin/node")
+        if own.is_file():
+            return str(own)
     if not (found := shutil.which("node")):
-        raise ValueError("EasyEDA's importers run under Node.js: install it and put `node` on PATH")
+        raise ValueError("EasyEDA's importers run under Node.js: pip install nodejs-wheel-binaries, or put `node` on PATH")
     return found
 
 
@@ -89,11 +96,12 @@ def _workplace() -> Path:
     until it quits itself, so what cannot be deleted at the end must not lie beside the user's files. It goes here, a day later."""
     where = tempfile.gettempdir()
     if os.name != "nt":
-        said = subprocess.run(["cmd.exe", "/c", "echo %TEMP%"], capture_output=True, text=True, cwd="/mnt/c", check=True).stdout
+        said = kicad_program.start("cmd.exe", "/u", "/c", "echo %TEMP%", cwd="/mnt/c").stdout.decode("utf-16-le", "replace")  # /u: a user's name in any script
         where = subprocess.run(["wslpath", "-u", said.strip()], capture_output=True, text=True, check=True).stdout.strip()
     for old in Path(where).glob(f"{MINE}*"):
-        if re.fullmatch(r"[a-z0-9_]{8}", old.name[len(MINE):]) and time.time() - old.stat().st_mtime > 86400:
-            shutil.rmtree(old, ignore_errors=True)
+        with contextlib.suppress(FileNotFoundError):  # another run at the same time has just deleted its own
+            if re.fullmatch(r"[a-z0-9_]{8}", old.name[len(MINE):]) and time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
     return Path(tempfile.mkdtemp(prefix=MINE, dir=where))
 
 
@@ -104,8 +112,7 @@ class Session:
         self.editor, self.work, self.project, self.id = editor, work, project, ""
 
     def cli(self, *args: str, timeout: float = 60) -> dict[str, Any]:
-        done = subprocess.run([self.editor, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout,
-                              cwd=self.work)
+        done = kicad_program.start(self.editor, *args, timeout=timeout, cwd=self.work)
         text = done.stdout.decode("utf-8", "replace")
         try:
             answer = json.loads(text[text.index('{"ok"'):])
@@ -140,6 +147,11 @@ class Session:
         finally:
             script.unlink(missing_ok=True)
 
+    def large(self, code: str) -> Any:
+        """What `code` returns, in pieces: the editor hands over 8 MB at a time, and a board with many faults has a longer list."""
+        size = self.js(f"globalThis.easyconv = JSON.stringify(await (async () => {{ {code} }})() ?? null); return globalThis.easyconv.length")
+        return json.loads("".join(self.js(f"return globalThis.easyconv.slice({i}, {i + PIECE})") for i in range(0, size, PIECE)))
+
     def wait(self, call: str, failure: str) -> Any:
         """What `call` gives as soon as it gives anything: the editor answers before it has loaded a project."""
         until = time.monotonic() + 120
@@ -167,15 +179,16 @@ def _errors(tree: list[dict[str, Any]] | None, path: str = "") -> Counter[str]:
     return found
 
 
-def _open_pads(tree: list[dict[str, Any]] | None) -> list[tuple[str, str, tuple[float, float]]]:
-    """The pads the editor's DRC calls unconnected: part, number, place in mm. The editor counts in 10 mil here."""
+def _open_ends(tree: list[dict[str, Any]] | None) -> list[tuple[str, str, tuple[float, float]]]:
+    """What the editor's DRC calls unconnected, one object for each piece a net falls into: the net, part_number of a pad as
+    the editor writes it, place in mm. The editor counts in 10 mil here."""
     found = []
     for node in tree or []:
-        found += _open_pads(node.get("list"))
-        spot = ((node.get("explanation") or {}).get("errData") or {}).get("position")
-        named = re.fullmatch(r"\(.*\): (.+)_([^_]*)", str((node.get("obj1") or {}).get("suffix"))) if spot else None
-        if named and node.get("errorType") == "Connection Error":
-            found.append((named[1], named[2], (spot["x"] * 0.254, spot["y"] * 0.254)))
+        found += _open_ends(node.get("list"))
+        spot, what = ((node.get("explanation") or {}).get("errData") or {}).get("position"), node.get("obj1") or {}
+        named = re.fullmatch(r"\((.*)\): (?:(.+_.*)|.*)", str(what.get("suffix")))
+        if spot and named and node.get("errorType") == "Connection Error":
+            found.append((named[1], named[2] or "", (spot["x"] * 0.254, spot["y"] * 0.254)))
     return found
 
 
@@ -219,9 +232,10 @@ def imported(editor: str, archive: Path, title: str, work: Path, kind: str = ".e
 
 
 def finish(editor: str, archive: Path, title: str, classes: dict[str, list[str]],
-           pins: dict[str, str], kind: str = ".eprj2") -> tuple[Path, dict[str, Any]]:
+           pins: dict[str, str], kind: str = ".eprj2", doubled: Collection[tuple[str, str, str]] = ()) -> tuple[Path, dict[str, Any]]:
     """Import `archive`, set the net classes, pour, run DRC, save. Returns the project's file, beside `archive`, and
-    what the editor says of it. Raises ValueError when its own netlist is not `pins`; without pins it has no sheets."""
+    what the editor says of it. Raises ValueError when its own netlist is not `pins`; without pins it has no sheets.
+    `doubled` are designator, pin and net of the parts the sheets draw twice or without a number."""
     work = _workplace()
     try:
         made = imported(editor, archive, title, work, kind)
@@ -241,14 +255,11 @@ def finish(editor: str, archive: Path, title: str, classes: dict[str, list[str]]
             time.sleep(2)
         with Session(editor, work, made) as s:  # as a user opens it
             s.open(board)
-            tree = s.js("return await eda.pcb_Drc.check(true, false, true)")
+            tree = s.large("return await eda.pcb_Drc.check(true, false, true)")
             errors = _errors(tree)
-            raw: Any = {}
-            if pins:
-                s.open(s.first("dmt_Schematic.getAllSchematicPagesInfo"))
-                time.sleep(3)
-                raw = s.js("return await eda.sch_Netlist.getNetlist('EasyEDA')")
-        found = _netlist(json.loads(raw) if isinstance(raw, str) else raw)
+            found = _joined(s) if pins else {}
+        if doubled:
+            pins, found = _without_doubled(pins, found, doubled)
         odd = [(k, pins.get(k), found.get(k)) for k in sorted(pins.keys() | found.keys()) if pins.get(k) != found.get(k)]
         # the editor names a net after a pin that is alone on it
         odd = [o for o in odd if not (o[1] is None and list(found.values()).count(o[2] or "") == 1)]
@@ -260,12 +271,44 @@ def finish(editor: str, archive: Path, title: str, classes: dict[str, list[str]]
             shutil.copyfile(made, final)
         else:
             final = Path(shutil.copytree(made.parent, final)) / made.name
-        return final, {"open_pads": _open_pads(tree), "netlist_pins": len(found), "drc_errors": sum(errors.values()),
+        return final, {"open_ends": _open_ends(tree), "netlist_pins": len(found), "drc_errors": sum(errors.values()),
                        "drc": dict(errors.most_common(12)),
                        "pours_without_copper": _bare_pours(final),
                        "open_nets": sorted({k.split(": ")[1] for k in errors if k.startswith("Connection Error: ")})}
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def netlist(editor: str, project: Path) -> dict[str, str]:
+    """The editor's own netlist of a project that is there: designator and pin -> net."""
+    work = _workplace()
+    try:
+        easyeda_pro.pack(work / "check.epro2", "check", easyeda_pro.stream(project) or "")
+        with Session(editor, work, imported(editor, work / "check.epro2", "check", work)) as s:
+            return _joined(s)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _joined(s: Session) -> dict[str, str]:
+    s.open(s.first("dmt_Schematic.getAllSchematicPagesInfo"))
+    time.sleep(3)
+    raw = s.large("return await eda.sch_Netlist.getNetlist('EasyEDA')")
+    return _netlist(json.loads(raw) if isinstance(raw, str) else raw)
+
+
+def _without_doubled(pins: dict[str, str], found: dict[str, str],
+                     doubled: Collection[tuple[str, str, str]]) -> tuple[dict[str, str], dict[str, str]]:
+    """Of two parts with one designator the editor gives one another, or leaves both out, and one without a number it numbers: what
+    it has of these is to be in the source, by the pins of each number on each net. A net without a name has a new one in every program."""
+    of = lambda pin: pin.rpartition(".")[0]  # noqa: E731
+    own, named = {of(k) for k in pins} - {ref for ref, *_ in doubled}, {*pins.values()}
+    wanted = Counter((number, net if net in named else "") for _, number, net in doubled)
+    there = Counter((k.rpartition(".")[2], net if net in named else "") for k, net in found.items() if of(k) not in own)
+    if there - wanted:
+        raise ValueError(f"EasyEDA's own netlist joins the parts drawn twice or without a number ({', '.join(sorted({ref for ref, *_ in doubled}))}) "
+                         f"otherwise: {[*(wanted - there)][:4]} in the source, {[*(there - wanted)][:4]} in EasyEDA")
+    return {k: v for k, v in pins.items() if of(k) in own}, {k: v for k, v in found.items() if of(k) in own}
 
 
 def _netlist(raw: dict[str, Any]) -> dict[str, str]:

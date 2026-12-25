@@ -173,7 +173,7 @@ def checked(folder: Path, title: str, sheets: bool, kicad_cli: str) -> dict[str,
         done = kicad_program.run(kicad_cli, "pcb", "drc", "--refill-zones", "--save-board", *(["--schematic-parity"] if sheets else []), "--format", "json",
                                "--severity-all", "-o", show(target), show(board), timeout=900)
         if done.returncode or not target.is_file():
-            raise ValueError("KiCad did not take the board: " + (done.stderr or done.stdout).decode(errors="replace").strip()[-600:])
+            raise ValueError("KiCad did not take the board: " + kicad_program.said(done))
         return json.loads(target.read_text(encoding="utf-8"))
 
 

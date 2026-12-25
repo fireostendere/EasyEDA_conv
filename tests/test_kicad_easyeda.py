@@ -9,18 +9,20 @@ import subprocess
 import zipfile
 from collections import Counter
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 
 import pytest
 
-from easyeda_conv import easyeda_pro, figures, kicad_easyeda
+from easyeda_conv import easyeda_editor, easyeda_pro, figures, kicad_easyeda
 from easyeda_conv.board_reader import Pad
 from easyeda_conv.cli import main
-from easyeda_conv.easyeda_editor import _bare_pours, _open_pads
-from easyeda_conv.geom import CUT, Shape, box_of, keyholed, merged, polygon_area, signed_area, solid
+from easyeda_conv.connectivity import copper_of, land_of, pieces
+from easyeda_conv.easyeda_editor import _bare_pours, _open_ends, _without_doubled
+from easyeda_conv.geom import CUT, Shape, box_of, keyholed, merged, polygon_area, signed_area, solid, transform
 from easyeda_conv.kicad_board import read_board
-from easyeda_conv.kicad_easyeda import (KEY, TWIN, Copies, Mended, _pack, _records, _text, as_on_sheets, board_off, bridges, contents, convert,
-                                        read_source, touching)
+from easyeda_conv.kicad_easyeda import (KEY, TWIN, Copies, Mended, _records, _text, alike, as_on_sheets, board_off, bridges, check, contents, convert,
+                                        read_source, told_apart, touching)
 from easyeda_conv.sexpr import _one, parse
 from easyeda_conv.xml_load import parse_xml
 
@@ -100,6 +102,49 @@ def test_project_holds_kicads_nets(tools, tmp_path):
     assert set(marks) >= {"U1"}  # DNP in KiCad
     assert {f["value"] for h, f in records if h["type"] == "ATTR" and f["key"] == "File"} >= {"mini.kicad_sch", "half.kicad_sch"}
     assert not [f["value"] for h, f in records if h["type"] == "ATTR" and f["valueVisible"] and str(f["value"]).startswith("#")]
+
+
+def test_a_project_something_else_made_is_checked_by_what_its_nets_join(tools, tmp_path, monkeypatch):
+    out, said = tmp_path / "mini.epro2", {f"{ref}.{number}": net for (ref, number), net in NETS.items()}
+    convert(BOARD, out, "", kicad_cli="kicad-cli")
+    monkeypatch.setattr(easyeda_editor, "netlist", lambda editor, project: said)
+    look = lambda: check(BOARD, out, "", kicad_cli="kicad-cli")["differs"]  # noqa: E731
+    assert look() == []
+    records = _records(easyeda_pro.stream(out))
+    for _, fields in records:  # another name for a net, wherever it is used, is no fault
+        fields.update({key: "PWR_FLAG" for key in ("netName", "padNet") if (fields or {}).get(key) == "GND"})
+    easyeda_pro.pack(out, "mini", _text(records))
+    said.update({pin: "PWR_FLAG" for pin, net in said.items() if net == "GND"})
+    assert look() == []
+    track = next(f for h, f in records if h["type"] == "LINE" and "netName" in f and f["startX"] != f["endX"])
+    track["startX"] += 4  # 0.1 mm
+    easyeda_pro.pack(out, "mini", _text(records))
+    assert [line.split(",")[0] for line in look()] == ["tracks: 1 missing", "tracks: 1 that the source does not have"]
+    said["R3.1"] = "PWR_FLAG"  # the sheets now join a signal with the ground
+    assert look()[-1] == f"sheets: 1 pins differ, such as R3.1: {B!r} in the source, 'GND' here"
+
+
+def test_what_kicad_itself_finds_too_near_in_the_source(tools, tmp_path, monkeypatch):
+    source = read_source(BOARD, "kicad-cli", tmp_path)
+    found = [{"type": kind, "severity": "error"} for kind in ("hole_clearance", "clearance", "hole_clearance", "silk_overlap")]
+
+    def run(program, *args, **options):
+        board = Path(args[-1])
+        assert json.loads(board.with_suffix(".kicad_pro").read_text()) == source.settings and board.parent != BOARD.parent
+        Path(args[args.index("-o") + 1]).write_text(json.dumps({"violations": found}))
+
+    monkeypatch.setattr(kicad_easyeda.kicad_program, "run", run)
+    assert kicad_easyeda.too_near(source, "kicad-cli") == {"hole_clearance": 2, "clearance": 1}
+    monkeypatch.setattr(kicad_easyeda.kicad_program, "run", lambda *args, **options: None)
+    assert kicad_easyeda.too_near(source, "kicad-cli") == ["KiCad did not say"]
+
+
+def test_nets_are_paired_by_the_pins_they_share():
+    here = {"R1.1": "A", "R1.2": "GND", "R2.1": "A", "R2.2": "GND", "R3.1": "VCC", "R3.2": None, "R4.1": None}
+    there = {"R1.1": "$1", "R1.2": "A", "R2.1": "$1", "R2.2": "A", "R3.1": "A", "R3.2": "unconnected-(R3-Pad2)", "R4.1": None}
+    # what is called A there is the ground, with VCC on it; a net on one pin is none
+    assert alike(here, there) == {"$1": "A", "A": "GND", "unconnected-(R3-Pad2)": None}
+    assert alike({"a": "X", "b": None, "c": None}, {"a": "Y", "b": "Z", "c": "Z"}) == {"Y": "X", "Z": "Z of its own"}
 
 
 def test_both_sides_of_a_part_agree(tools, tmp_path):
@@ -228,7 +273,7 @@ def test_blind_via_keeps_its_layers(tmp_path):
             fields["ruleContext"]["blinds"]["content"] = [{"name": "low", "staLayerId": 16, "endLayerId": 2, "viaSizeRule": ""}]
         elif head["type"] == "LAYER" and json.loads(head["id"])[1] in (15, 16):
             fields["use"] = True
-    _pack(tmp_path / "blind.epro2", "blind", _text(records))
+    easyeda_pro.pack(tmp_path / "blind.epro2", "blind", _text(records))
     assert [p.layers for p in easyeda_pro.read_board(tmp_path / "blind.epro2").pads if p.via] == [frozenset({2, 3})]
 
 
@@ -279,13 +324,13 @@ def test_corner_of_a_pad_is_a_percentage():
 
 
 def test_a_folder_project_takes_its_own_folder(tools, tmp_path, monkeypatch):
-    def finish(editor, draft, title, classes, pins, kind):
+    def finish(editor, draft, title, classes, pins, kind, doubled):
         made = tmp_path / ".made" / f"{title}.eprj3"
         (made.parent / "pcb").mkdir(parents=True)
         with zipfile.ZipFile(draft) as z:
             (made.parent / "pcb" / "x.epcb2").write_text(z.read(next(n for n in z.namelist() if n.endswith(".epru"))).decode())
         made.write_text('{"config": {}}')
-        return made, {"open_pads": [], "open_nets": []}
+        return made, {"open_ends": [], "open_nets": [], "drc_errors": 0}
     monkeypatch.setattr(kicad_easyeda.easyeda_editor, "finish", finish)
     out = tmp_path / "new" / "board.eprj3"
     convert(BOARD, out, "", title="mini", kicad_cli="kicad-cli")
@@ -395,6 +440,16 @@ def test_round_corners_show_on_an_area_as_large_as_the_board():
     assert board_off(here, there).keys() == {kicad_easyeda.FIGURES}
 
 
+def test_an_area_with_a_hole_is_the_same_in_a_part_that_is_turned():
+    outline, hole = [(0, 0), (10, 0), (9.2, 4), (10, 8), (0, 8)], [(3, 2), (6, 3), (7.5, 5), (4, 6)]
+    found = []
+    for angle, side in product((0.0, 0.7, math.pi / 2, math.pi), (1, -1)):  # the cut into the hole goes along x, wherever that is
+        ring, inner = ([(x, y * side) for x, y in (transform(p, angle=angle) for p in r)] for r in (outline, hole))
+        (_, (*_, around)), = figures.facts([figures.Figure("F.SilkS", figures.straight(keyholed(ring, [inner]), True), filled=True)])
+        found.append(around)
+    assert max(found) - min(found) < 5e-4 and found[0] == pytest.approx(49.58, abs=0.35)  # the way round both, without the cut
+
+
 def test_openings_and_figures_are_kicads(tools, tmp_path):
     """The recorded importer knows nothing of all this, so what comes back was drawn here."""
     text = BOARD.read_text()
@@ -429,6 +484,27 @@ def test_openings_and_figures_are_kicads(tools, tmp_path):
                        **{("F.Paste", True, f"R{i}"): 2 for i in (1, 2, 3)}}
     assert [round(s.length, 4) for s in b.segments if round(s.width, 3) == 0.4] == [0.01]  # a dot of copper no other covers
     assert "tracks shorter than 0.005 mm under the end of another one, left out" in report["changed"]
+
+
+def test_a_via_the_mask_covers_on_one_side(tools, tmp_path):
+    board = changed_board(tmp_path, ('(via (at 114 118) (size 0.6)', '(via (at 114 118) (tenting front) (size 0.6)'))
+    convert(board, tmp_path / "out.epro2", "", kicad_cli="kicad-cli")
+    via, = (f for h, f in _records(easyeda_pro.stream(tmp_path / "out.epro2")) if h["type"] == "VIA")
+    assert (via["topSolderExpansion"], via["bottomSolderExpansion"]) == (easyeda_pro.CLOSED, 0)  # with one of them the editor takes neither
+
+
+def test_figures_of_two_parts_with_one_designator_in_one_place(tools, tmp_path):
+    source = read_source(BOARD, "", tmp_path)
+    mended = Mended(tools["stream"], Copies(source), "mini", tmp_path)
+    (_, board), = mended.of("PCB")
+    attrs = mended.attrs(board)
+    r1, u1 = (next(f for h, f in board if h["type"] == "COMPONENT" and attrs[h["id"]]["Designator"]["value"] == ref) for ref in ("R1", "U1"))
+    next(a for a in attrs.values() if a.get("Designator", {}).get("value") == "U1")["Designator"]["value"] = "R1"
+    u1.update(x=r1["x"], y=r1["y"])
+    line = figures.Figure("F.SilkS", (((100, -100), (101, -100), 0.0),), 0.1, of=("R1", (r1["x"] * easyeda_pro.MIL, r1["y"] * easyeda_pro.MIL)))
+    source.sent.stats["figures"] = [line, replace(line, width=0.2)]
+    mended.mend_figures()
+    assert sum(h["type"] == "POLY" and f["layerId"] == 3 for _, doc in mended.of("FOOTPRINT") for h, f in doc) == 2
 
 
 def test_pads_easyeda_does_not_have_are_drawn(tmp_path):
@@ -487,19 +563,56 @@ def test_sections_of_a_part_get_one_symbol():
         own = [[{"type": kind, "id": ident}, fields] for section in "12" for kind, ident, fields in (
             ("PART", section, {"title": section}), ("PIN", f"p{section}", {"partId": section, "x": name}),
             ("ATTR", f"n{section}", {"partId": section, "parentId": f"p{section}", "key": "Pin Number", "value": name + section}))]
-        return "SYMBOL", name, [[{"type": "DOCHEAD"}, {"uuid": name}], *own]
+        bare = [[{"type": "PART", "id": "3"}, {"title": "3"}], [{"type": "ATTR", "id": "v"}, {"partId": "3", "parentId": "3", "key": "Value", "value": ""}]]
+        return "SYMBOL", name, [[{"type": "DOCHEAD"}, {"uuid": name}], *own, *bare]
 
-    page = [[{"type": "COMPONENT", "id": f"c{section}"}, {"partId": section}] for section in "12"]
+    page = [[{"type": "COMPONENT", "id": f"c{section}"}, {"partId": section}] for section in "123"]
     page += [[{"type": "ATTR", "id": f"{key}{section}"}, {"parentId": f"c{section}", "key": key, "value": value}]
-             for section, own in (("1", "a"), ("2", "b")) for key, value in (("Designator", "U1"), ("Symbol", own))]
+             for section, own in (("1", "a"), ("2", "b"), ("3", "b")) for key, value in (("Designator", "U1"), ("Symbol", own), ("Device", own))]
     project = Mended.__new__(Mended)
     project.docs = [symbol("a"), symbol("b"), ("SCH_PAGE", "s", page)]
     project.one_symbol()
     (one,) = {f["value"] for h, f in page if f.get("key") == "Symbol"}
+    assert {f["value"] for h, f in page if f.get("key") == "Device"} == {"a"}
     made = dict(project.of("SYMBOL"))[one]
-    assert made[0][1] == {"uuid": one} and [h["id"] for h, _ in made if h["type"] == "PART"] == ["1", "2"]
+    assert made[0][1] == {"uuid": one} and [h["id"] for h, _ in made if h["type"] == "PART"] == ["1", "2", "3"]
     pins = {h["id"]: f["x"] for h, f in made if h["type"] == "PIN"}
-    assert [(pins[f["parentId"]], f["value"]) for h, f in made if h["type"] == "ATTR"] == [("a", "a1"), ("b", "b2")]
+    assert [(pins.get(f["parentId"], f["parentId"]), f["value"]) for h, f in made if h["type"] == "ATTR"] == [("a", "a1"), ("b", "b2"), ("3", "")]
+    # the editor takes a section without any drawing for a second copy of the first
+    assert [(f["partId"], f["points"]) for h, f in made if h["type"] == "POLY"] == [("3", [{"x": 0, "y": 0}] * 2)]
+
+
+def test_parts_drawn_twice_are_compared_by_their_nets():
+    pins, doubled = {"R1.1": "A", "C1.2": "GND"}, [("C1", "1", "$N1"), ("C1", "2", "GND"), ("C1", "1", "A"), ("C1", "2", "GND")]
+    found = {"R1.1": "A", "C1.1": "$1N7", "C1.2": "GND", "C9.1": "A", "C9.2": "GND"}  # C9 is the editor's name for the other one
+    assert _without_doubled(pins, found, doubled) == ({"R1.1": "A"}, {"R1.1": "A"})
+    assert _without_doubled(pins, {"R1.1": "A"}, doubled) == ({"R1.1": "A"}, {"R1.1": "A"})  # of two on one page it has neither
+    with pytest.raises(ValueError, match=r"without a number \(C1\) otherwise: \[\('1', 'A'\)\] in the source"):
+        _without_doubled(pins, {**found, "C9.1": "GND"}, doubled)
+
+
+def test_a_part_the_editor_numbers_is_found_under_its_new_name(tools, tmp_path):
+    out = tmp_path / "mini.epro2"
+    convert(BOARD, out, "", kicad_cli="kicad-cli")
+    source = read_source(BOARD, "kicad-cli", tmp_path)
+    records, on_sheet = _records(easyeda_pro.stream(out)), False
+    for head, fields in records:
+        on_sheet = fields["docType"] == "SCH_PAGE" if head["type"] == "DOCHEAD" else on_sheet
+        if on_sheet and fields and fields.get("key") == "Designator" and fields["value"] == "R3":
+            fields["value"] = "R9"
+    easyeda_pro.pack(out, "mini", _text(records))
+    assert kicad_easyeda.compare(source, out)[0][0].startswith("sheets: 4 pins differ")
+    source.doubled = [("R3", number, net) for (ref, number), net in NETS.items() if ref == "R3"]
+    assert kicad_easyeda.compare(source, out)[0] == []
+    source.doubled = [("R3", "1", "GND"), ("R3", "2", "GND")]
+    assert "parts with one designator" in kicad_easyeda.compare(source, out)[0][0]
+
+
+def test_nets_of_a_circuit_drawn_twice_are_not_joined_by_their_labels():
+    nets = [({(1, "A")}, "A", "/", True), ({(8, "A")}, "A", "/copy/", True), ({(8, "A"), "port"}, "A", "/copy/", False), ({"port"}, "B", "/copy/in/", False),
+            ({(8, "GND")}, "GND", "/copy/", True), ({(3, "GND")}, "GND", "/c/", False)]
+    # what hangs together has one name, another net's name stands with the path, and what has no pins keeps its label
+    assert told_apart(nets, {"GND"}) == ["A", "/copy/A", "/copy/A", "/copy/A", "/copy/GND", None]
 
 
 def test_only_the_corners_kicad_cuts_are_cut(tmp_path):
@@ -514,6 +627,15 @@ def test_a_test_build_of_kicad_9_says_how_it_numbers_the_layers(tools, tmp_path)
     for number, version in ((2, 20241229), (31, 20241030)):
         board = changed_board(tmp_path, ("(version 20240108)", "(version 20241030)"), ('(31 "B.Cu"', f'({number} "B.Cu"'))
         assert Copies(read_source(board, "", tmp_path)).files["mini.kicad_pcb"].startswith(f"(kicad_pcb (version {version})")
+
+
+def test_what_lies_on_a_layer_the_board_does_not_have_is_left_out(tools, tmp_path):
+    ends = '(start 105 105) (end 115 105)'
+    board = changed_board(tmp_path, (' (zone (net 1)', f' (segment {ends} (width 0.2) (layer "In1.Cu") (net 1) (uuid "8"))\n'
+                                     f' (gr_line {ends} (stroke (width 0.2) (type solid)) (layer "In1.Cu") (uuid "9"))\n (zone (net 1)'))
+    copies = Copies(read_source(board, "", tmp_path))
+    assert "In1.Cu" not in copies.files["mini.kicad_pcb"]
+    assert copies.source.changed["tracks and areas on a copper layer the board does not have, left out"] == 2
 
 
 def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path):
@@ -542,7 +664,8 @@ def test_a_pad_has_its_own_land_on_each_side(tools, tmp_path):
     b = easyeda_pro.read_board(tmp_path / "mini.epro2")
     pads = {p.number: p for p in b.pads if p.owner == "U1"}
     assert pads["2"].lands[1].box == pytest.approx((112, -120.6, 114, -119.4), abs=1e-5) and pads["2"].layers is None
-    assert pads["1"].layers == {0} and pads["1"].at == pytest.approx((110, -120), abs=1e-5)
+    assert pads["1"].layers is None and pads["1"].at == pytest.approx((110, -120), abs=1e-5)
+    assert pads["1"].lands[1].box == pytest.approx((109.005, -121.395, 110.995, -119.405), abs=1e-4)  # round, in the copper that is drawn
     copper = next(p for p in b.pads if p.copper)
     assert copper.net == "/b/IN/1" and copper.layers == {1} and copper.shape.box == pytest.approx((109, -121.5, 111, -118.5), abs=1e-5)
     assert ("B.Mask", True) in {(f.layer, f.filled) for f in b.stats["figures"]}
@@ -594,16 +717,40 @@ def test_symbols_that_are_no_parts(tools, tmp_path):
     assert {s[1]: ["power"] in s for s in library[1:] if s[1].startswith("x:")} == {"x:LOGO": True, "x:VCC": True, "x:FLG": False}
 
 
-def test_edge_check_switched_off_in_kicad(tools, tmp_path):
-    board = changed_board(tmp_path)
+def spacings(tools, folder, *changes):
+    """The clearance table, in mm, and the gap of holes in the project made of a board whose settings are changed."""
+    board = changed_board(folder)
     settings = board.with_suffix(".kicad_pro")
-    settings.write_text(settings.read_text().replace('{"rules":', '{"rule_severities": {"copper_edge_clearance": "ignore"}, "rules":', 1))
-    convert(board, tmp_path / "mini.epro2", "", kicad_cli="kicad-cli")
-    with zipfile.ZipFile(tmp_path / "mini.epro2") as archive:
-        rule = next(f["ruleContext"] for h, f in _records(archive.read("mini.epru").decode())
-                    if h["type"] == "RULE" and json.loads(h["id"])[1] == "SAFE" and f["ruleState"] == "DEFAULT")
-    edge = rule["safeSpacing"][0]["content"][11]
-    assert edge[0] == 0 and round(edge[7] * 0.0254, 3) == 0.4  # a pour keeps its distance even so
+    text = settings.read_text()
+    for old, new in changes:
+        assert old in text
+        text = text.replace(old, new, 1)
+    settings.write_text(text)
+    convert(board, folder / "mini.epro2", "", kicad_cli="kicad-cli")
+    with zipfile.ZipFile(folder / "mini.epro2") as archive:
+        rules = {json.loads(h["id"])[1]: f["ruleContext"] for h, f in _records(archive.read("mini.epru").decode())
+                 if h["type"] == "RULE" and f["ruleState"] == "DEFAULT"}
+    return [[round(gap * 0.0254, 3) for gap in row] for row in rules["SAFE"]["safeSpacing"][0]["content"]], round(rules["OTHER"]["holeClearance"] * 0.0254, 3)
+
+
+def test_edge_check_switched_off_in_kicad(tools, tmp_path):
+    rows, _ = spacings(tools, tmp_path, ('{"rules":', '{"rule_severities": {"copper_edge_clearance": "ignore"}, "rules":'))
+    assert rows[11][0] == 0 and rows[11][7] == 0.4  # a pour keeps its distance even so
+
+
+def test_gaps_of_holes_and_those_a_source_does_not_give(tools, tmp_path):
+    rows, holes = spacings(tools, tmp_path, ('"min_hole_to_hole": 0.25', '"min_hole_to_hole": 0.3, "min_hole_clearance": 0.35'))
+    assert (rows[0], rows[12][:8], holes) == ([.15], [.35] * 8, .3)
+    # null is what the importers of other tools' files leave where they found nothing: EasyEDA's own stay
+    rows, holes = spacings(tools, tmp_path, ('0.4, "min_hole_to_hole": 0.25', 'null, "min_hole_to_hole": null, "min_hole_clearance": null'),
+                           ('"clearance": 0.15', '"clearance": null'))
+    assert (rows[0], rows[5][0], rows[11][0], rows[12][0], holes) == ([.102], .152, .3, .175, .3)
+
+
+def test_vias_that_stand_on_one_another():
+    via = lambda x, *on: Pad("via", "", "A", frozenset(on), Shape(((x, 0),), .2), (x, 0), .1, via=True)  # noqa: E731
+    board = replace(read_board(BOARD), pads=[via(0, 0, 1), via(0, 1, 2), via(1, 0, 1), via(1, 2, 3), via(2, 0, 1)])
+    assert kicad_easyeda._stacked(board) == 2  # those at 1 have no layer in common
 
 
 def test_height_of_a_part_has_its_unit(tools, tmp_path):
@@ -633,9 +780,10 @@ def test_board_takes_the_names_of_the_sheets():
     board = replace(read_board(BOARD), pads=[pad("D1", "1", "Net-(D1-Pad1)"), pad("R1", "1", "Net-(D1-Pad1)"), pad("R1", "2", "A"),
                                              pad("R2", "1", "B"), pad("R2", "2", "OLD"), pad("J1", "1", "Net-(J1-Pad1)")])
     pins = {("D1", "1"): "Net-(D1-K)", ("R1", "1"): "Net-(D1-K)", ("R1", "2"): "B", ("R2", "1"): "A", ("R2", "2"): "NEW",
-            ("J1", "1"): None}
+            ("J1", "1"): None, ("J2", "1"): None}
+    board.pads += [pad("J2", "1", "SIG"), pad("U7", "1", "SIG")]  # U7 is two parts of the sheets: its pins are not known there
     assert as_on_sheets(pins, board) == {"Net-(D1-Pad1)": "Net-(D1-K)", "OLD": "NEW"}  # A and B changed places: a real difference
-    assert pins["J1", "1"] == "Net-(J1-Pad1)"  # a pin the sheets leave open, with copper on the board
+    assert pins["J1", "1"] == "Net-(J1-Pad1)" and pins["J2", "1"] is None  # a pin the sheets leave open, with copper of its own on the board
 
 
 def test_short_track_where_the_pour_of_kicad_is_copper(tools):
@@ -643,25 +791,66 @@ def test_short_track_where_the_pour_of_kicad_is_copper(tools):
     pads = [Pad("U9", "1", "GND", frozenset({0}), Shape(tuple(square(x, 0, 1)), filled=True), (x + .5, .5)) for x in (0, 3, 9)]
     around = [(-1, -1), (4, -1), (4, 3), (1.8, 3), (1.8, 1.5), (-1, 1.5)]  # KiCad's copper goes to the second pad and up
     source.sent.pads, source.sent.stats["fills"] = pads, [("GND", 0, tuple(map(tuple, around)))]
-    lone = ("U9", "1", (.5, .5)), ("U9", "1", (9.5, .5))
+    lone = ("GND", "U9_1", (.5, .5)), ("GND", "U9_1", (9.5, .5))
     track, = bridges(source, {0: 1, 1: 2}, [*lone], {})
     assert track.a == (.5, .5) and 3 < track.b[0] < 4 and (track.net, track.width) == ("GND", .25)  # the third has no way
+    assert len(bridges(source, {0: 1, 1: 2}, [("GND", "", (50, 50))], {})) == 1  # the editor names a figure of copper for a piece, no pad
+    source.sent.pads, source.sent.stats["fills"] = [pads[0], replace(pads[0], number="2", shape=Shape(tuple(square(1, 0, 1)), filled=True))], []
+    met, = bridges(source, {0: 1, 1: 2}, [lone[0], ("GND", "U9_2", (1.5, .5))], {})  # two pads that touch, and the editor calls both open
+    assert met.a[0] < 1 < met.b[0] or met.b[0] < 1 < met.a[0]
+    source.sent.pads, source.sent.stats["fills"] = pads, [("GND", 0, tuple(map(tuple, around)))]
     # all three open: the way leads to the editor's own copper instead, around the corner of KiCad's
-    way = bridges(source, {0: 1, 1: 2}, [*lone, ("U9", "1", (3.5, .5))], {("GND", 1): [[square(2, 2, 1)]]})
+    way = bridges(source, {0: 1, 1: 2}, [*lone, ("GND", "U9_1", (3.5, .5))], {("GND", 1): [[square(2, 2, 1)]]})
     assert all(s.width >= min(t.width for t in source.sent.segments) for s in way)
-    assert way[0].a == (.5, .5) and max(s.b[1] for s in way) > 2 and all(s.b[1] < 1.5 or s.b[0] > 1.8 for s in way)
-    tree = [{"name": "Connection Error", "list": [{"errorType": "Connection Error", "obj1": {"suffix": "(GND): U1_29"},
+    assert {s.a for s in way} >= {(.5, .5), (3.5, .5)} and max(s.b[1] for s in way) > 2 and all(s.b[1] < 1.5 or s.b[0] > 1.8 for s in way)
+    tree = [{"name": "Connection Error", "list": [{"errorType": "Connection Error", "obj1": {"suffix": "(GND): J2_B4_A9"},
                                                    "explanation": {"errData": {"position": {"x": 100, "y": -200}}}}]}]
-    assert _open_pads(tree) == [("U1", "29", (pytest.approx(25.4), pytest.approx(-50.8)))]
+    assert _open_ends(tree) == [("GND", "J2_B4_A9", (pytest.approx(25.4), pytest.approx(-50.8)))]
+
+
+def test_the_search_for_short_tracks_ends_where_an_area_goes_around_another(tools):
+    """The middle of the bent area lies on the other one: what starts there has arrived, and has joined nothing."""
+    source = read_source(BOARD, "", MINI)
+    bent = Shape(((0, 0), (4, 0), (4, .5), (.5, .5), (.5, 4), (0, 4)), filled=True)
+    source.sent.pads = [Pad("", "1", "GND", frozenset({0}), bent, bent.centre()),
+                        *(Pad("", "2", "GND", frozenset({0}), Shape(tuple(square(x, 1.5, 1)), filled=True), (x + .5, 2)) for x in (1.5, 2))]
+    source.sent.stats["fills"] = []
+    assert bridges(source, {0: 1, 1: 2}, [("GND", "", bent.centre())], {}) == []
+
+
+def test_short_tracks_go_from_pad_to_pad_to_the_copper_a_via_holds(tools):
+    """A row of narrow pads KiCad joins by spokes as narrow, up to an island that is not the pour's largest."""
+    source, bar = read_source(BOARD, "", MINI), lambda x0, y0, x1, y1: ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+    pads = [Pad("C", str(y), "GND", frozenset({0}), Shape(bar(-.15, y - .5, .15, y + .5), filled=True), (0, y)) for y in (0, 2)]
+    source.sent.pads = [*pads, Pad("", "", "GND", None, Shape(((1, 4),), .3), (1, 4), .3, via=True)]
+    source.sent.stats["fills"] = [("GND", 0, bar(-.13, .4, .13, 3.5)), ("GND", 0, bar(-2, 3, 2, 5))]
+    islands = [[[*bar(-2, 3, 2, 5)]], [[*bar(10, 10, 30, 30)]], [[(0, 2), (0, 3.1)]]]  # the last is a spoke the editor does not count
+    way = bridges(source, {0: 1, 1: 2}, [("GND", "C_0", (0, 0)), ("GND", "C_2", (0, 2))], {("GND", 1): islands})
+    copper = [([0], land_of(p.shape)) for p in pads] + [([0], land_of(s.shape)) for s in way] + [([0], copper_of(islands[0]))]
+    assert len(way) == 2 and len(set(pieces(copper))) == 1
+    source.sent.segments = [replace(source.sent.segments[0], width=.3)]  # wider than KiCad's spokes, a track of the board has no room
+    assert {s.width for s in bridges(source, {0: 1, 1: 2}, [("GND", "C_0", (0, 0)), ("GND", "C_2", (0, 2))], {("GND", 1): islands[:2]})} == {.25}
+
+
+def test_short_tracks_from_a_hole_without_a_land_are_as_many_as_kicad_s_spokes(tools):
+    source, bar = read_source(BOARD, "", MINI), lambda x0, y0, x1, y1: ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+    pin = Pad("J", "1", "GND", None, Shape(((0, 0),), .8), (0, 0), 1.0, lands={1: None})
+    source.sent.pads = [pin, Pad("", "", "GND", None, Shape(((2, 2),), .3), (2, 2), .3, via=True)]
+    spokes = bar(-2, -.13, 2, .13), bar(-.13, -2, .13, 2)
+    source.sent.stats["fills"] = [("GND", 1, ring) for ring in (*spokes, bar(1, -3, 3, 3), bar(-3, -3, -1, 3), bar(-3, 1, 3, 3), bar(-3, -3, 3, -1))]
+    around = [[*bar(-3, -3, 3, 3)], [*bar(-1, -1, 1, 1)]]  # the editor's own, without a spoke; under it lies a land, on another layer
+    way = bridges(source, {0: 1, 1: 2}, [("GND", "J_1", (0, 0))], {("GND", 2): [around]})
+    assert {s.layer for s in way} == {1} and {s.width for s in way} == {.25} and len(way) == 4
+    assert {(round(s.b[0]), round(s.b[1])) for s in way} == {(1, 0), (-1, 0), (0, 1), (0, -1)}
 
 
 def test_pours_the_editor_left_empty_are_named(tmp_path):
     """Right after the import no pour holds copper."""
     records = _records(imported())
-    _pack(tmp_path / "bare.epro2", "bare", _text(records))
+    easyeda_pro.pack(tmp_path / "bare.epro2", "bare", _text(records))
     bare = _bare_pours(tmp_path / "bare.epro2")
     assert len(bare) == sum(h["type"] == "POUR" for h, _ in records) and all(name.startswith("GND on layer") for name in bare)
     at, ident = next((i, h["id"]) for i, (h, _) in enumerate(records) if h["type"] == "POUR")
     records.insert(at + 1, [{"type": "POURED", "ticket": 1, "id": json.dumps(["POURED", ident])}, {"pourFill": [{"path": [[0, 0]]}]}])
-    _pack(tmp_path / "full.epro2", "full", _text(records))
+    easyeda_pro.pack(tmp_path / "full.epro2", "full", _text(records))
     assert len(_bare_pours(tmp_path / "full.epro2")) == len(bare) - 1

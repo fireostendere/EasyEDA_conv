@@ -1,11 +1,15 @@
 """The one command: which converter takes which files, and what it leaves behind."""
 
+import io
 import json
+import re
+import sys
+from pathlib import Path
 
 import pytest
 from shapely.geometry import MultiPolygon, box
 
-from easyeda_conv import cli, diptrace_easyeda, easyeda_kicad, foreign, gerber, kicad_easyeda
+from easyeda_conv import chinese, cli, diptrace_easyeda, easyeda_kicad, foreign, gerber, kicad_easyeda, odb, odb_kicad
 from easyeda_conv.proof import Layer
 
 
@@ -22,7 +26,7 @@ def called(monkeypatch):
         def convert(*args, **options):
             said["by"] = module.__name__.rpartition(".")[2], args, options
             return {"written": str(args[-1 if module is easyeda_kicad else 2 if module is diptrace_easyeda else 1]), "sha256": "0", "compared": {"pads": 2}, "changed": ["<one> thing"],
-                    "not_carried": [], "source_sheets_and_board_differ": [], "proof": said["proof"]}
+                    "not_carried": [], "source_sheets_and_board_differ": [], "proof": said["proof"], **said.get("more", {})}
         monkeypatch.setattr(module, "convert", convert)
 
     for module in (diptrace_easyeda, easyeda_kicad, foreign, kicad_easyeda):
@@ -60,3 +64,27 @@ def test_a_layer_that_differs_is_said_and_drawn(tmp_path, called, capsys):
     text = page.read_text(encoding="utf-8")
     assert text.count("<svg") == 2 and text.count('class="less"') == 1 and "&lt;one&gt; thing" in text and "verdict bad" in text
     assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", "x.epro2", "--report", "r.txt"]) == 2
+
+
+def test_the_page_speaks_chinese():
+    assert chinese.word("In2.Cu") == "内层铜 2 / In2.Cu" and chinese.word("NetR1") == "NetR1"
+    assert chinese.sentence("18 x wires that lead nowhere: the net is named after its pin") == "没有接到别处的导线：网络以其引脚命名（18 处）"
+    assert chinese.sentence("sheets: 3 pins differ, such as C1.1: '{x}' in the source, 'GND' here") == "原理图：3 个引脚不同，例如 C1.1：源工程为 '{x}'，这里为 'GND'"
+    for module in (foreign, kicad_easyeda, odb, odb_kicad):
+        for said in re.findall(r'(?:changed|odd)\[f?"([^"]+)"\]', Path(module.__file__).read_text(encoding="utf-8")):
+            assert chinese.sentence(said) != said, said
+
+
+@pytest.mark.parametrize("file, out, part", [("a.PcbDoc", "x.eprj2", "editor"), ("a.eprj2", "x", "kicad_check")])
+def test_a_net_that_is_open_only_here_is_a_difference(tmp_path, called, capsys, file, out, part):
+    for only, code in (([], 0), (["GND"], cli.DIFFERS)):
+        called["more"] = {part: {"drc_errors": 1, "OPEN_ONLY_HERE": only}}
+        assert cli.main([file, "--out", str(tmp_path / out), "--editor", "none", "--kicad-cli", "none"]) == code
+        assert ("DIFFERS   connections: joined in the source, open here by the DRC: GND" in capsys.readouterr().out) == bool(only)
+
+
+def test_letters_a_pipe_of_windows_cannot_take(tmp_path, monkeypatch):
+    pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp936", write_through=True)
+    monkeypatch.setattr(sys, "stderr", pipe)
+    assert cli.main([str(tmp_path / "0.1 mm².brd"), "--out", str(tmp_path / "a.epro2")]) == 2
+    assert b"0.1 mm?.brd is not a file" in pipe.buffer.getvalue()

@@ -9,13 +9,14 @@ from typing import Any
 import shapely
 from shapely.geometry.base import BaseGeometry
 
+from .chinese import sentence, word
 from .proof import TOLERANCE, Layer
 
 STYLE = """
 :root{--ink:#1c2127;--soft:#69727d;--line:#dde1e6;--paper:#fff;--good:#0b7a43;--bad:#b3261e;--copper:#9aa3ad;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--ink:#e6e9ed;--soft:#98a2ad;--line:#343b43;--paper:#15181c;--good:#4cc38a;--bad:#ff8a80;--copper:#6d7782}}
 body{font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper);max-width:1080px;margin:32px auto;padding:0 20px}
-h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:34px 0 8px}h2 small,.soft{color:var(--soft);font-weight:400;font-size:13px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:34px 0 8px}small,.soft{color:var(--soft);font-weight:400;font-size:13px}
 .good{color:var(--good)}.bad{color:var(--bad)}.verdict{font-size:18px;margin:14px 0}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}code{font:13px ui-monospace,Consolas,monospace;word-break:break-all}
@@ -48,35 +49,39 @@ def _row(cells: Iterable[Any], tag: str = "td") -> str:
 
 
 def _list(lines: Iterable[str]) -> str:
-    return "<ul>" + "".join(f"<li>{html.escape(line)}</li>" for line in lines) + "</ul>"
+    """The lines in Chinese, each with its own words below."""
+    return "<ul>" + "".join(f"<li>{html.escape(said)}{f'<br><small>{html.escape(line)}</small>' if said != line else ''}</li>"
+                            for line, said in ((line, sentence(line)) for line in lines)) + "</ul>"
 
 
 def page(report: dict[str, Any]) -> str:
     """The report of a conversion as a page."""
     layers: list[Layer] = report.get("proof") or []
-    off = [layer.name for layer in layers if not layer.off.same]
+    off, differs = [layer.name for layer in layers if not layer.off.same], report.get("differs") or []
     parts = [f"<h1>{html.escape(report['title'])}</h1>",
-             f"<p class=soft>{html.escape(' + '.join(report['source']['files']))} → <code>{html.escape(report['written'])}</code><br>"
+             f"<p class=soft>{html.escape(' + '.join(report['source']['files']))} → <code>{html.escape(report.get('written') or report['checked'])}</code><br>"
              f"sha256 <code>{report['sha256']}</code><br>{html.escape(', '.join(report['made_with']))}</p>"]
     if off:
         parts.append(f"<p class='verdict bad'>有 {len(off)} 层与源工程不一致 / {len(off)} layers differ from the source: {html.escape(', '.join(off))}</p>")
-    else:
+    if differs:
+        parts += [f"<p class='verdict bad'>有 {len(differs)} 类对象与源工程不一致 / Objects that differ from the source's:</p>", _list(differs)]
+    if not off and not differs:
         parts.append("<p class='verdict good'>读回的工程与源工程一致 / The project read back is the source's</p>")
-    parts += ["<h2>逐项对比 <small>Objects compared, all equal: nets, places, sizes</small></h2><table>",
-              *(_row((html.escape(what), n)) for what, n in report["compared"].items()), "</table>"]
+    parts += ["<h2>逐项对比 <small>Objects of the source that were compared: nets, places, sizes</small></h2><table>",
+              *(_row((html.escape(word(what)), n)) for what, n in report["compared"].items()), "</table>"]
     if layers:
         box = shapely.union_all([layer.here.envelope for layer in layers if not layer.here.is_empty] or [shapely.Point(0, 0)]).bounds
         parts += [f"<h2>Gerber 逐层对比 <small>EasyEDA's own Gerber files against KiCad's of the source, tolerance {TOLERANCE} mm</small></h2><table>",
                   _row(("层 / layer", "面积 / area, mm²", "多出 / more, mm²", "缺少 / less, mm²", "偏差 / within, mm"), "th"),
-                  *(_row((f"<span class={'good' if x.off.same else 'bad'}>{'✓' if x.off.same else '✗'}</span> {html.escape(x.name)}",
+                  *(_row((f"<span class={'good' if x.off.same else 'bad'}>{'✓' if x.off.same else '✗'}</span> {html.escape(word(x.name))}",
                           *(round(v, 3) for v in (x.off.area, x.off.more.area, x.off.less.area)),
                           x.off.within if x.off.within is not None else "&gt; 0.5")) for x in layers), "</table>",
                   "<p class=soft>灰色：一致；绿色：多出；红色：缺少。铺铜与文字不参与对比。 / Grey: the same; green: more; red: less. "
                   "Poured copper and texts are left out: each program pours by its own rules and has its own letters.</p><div class=layers>",
-                  *(f"<figure><figcaption>{html.escape(x.name)}</figcaption>{picture(x, box)}</figure>" for x in layers), "</div>"]
+                  *(f"<figure><figcaption>{html.escape(word(x.name))}</figcaption>{picture(x, box)}</figure>" for x in layers), "</div>"]
     if editor := report.get("editor"):
         parts += ["<h2>嘉立创EDA检查 <small>What EasyEDA says of the project</small></h2><table>",
-                  *(_row((html.escape(k.replace("_", " ").lower()), v if isinstance(v, int) else html.escape(_said(v)))) for k, v in editor.items()), "</table>"]
+                  *(_row((html.escape(word(k.replace("_", " ").lower())), v if isinstance(v, int) else html.escape(_said(v)))) for k, v in editor.items()), "</table>"]
     for title, key in (("转换中的改动 <small>Changed on the way</small>", "changed"), ("未转换 <small>Not carried over</small>", "not_carried"),
                        ("源工程自身的不一致 <small>Where the source's own sheets and board differ</small>", "source_sheets_and_board_differ")):
         if lines := report.get(key):
@@ -96,10 +101,14 @@ def lines(report: dict[str, Any]) -> list[str]:
     """The report in a few lines for a terminal."""
     layers: list[Layer] = report.get("proof") or []
     off = [layer for layer in layers if not layer.off.same]
-    found = [f"written   {report['written']}", "compared  " + ", ".join(f"{n} {what}" for what, n in report["compared"].items()) + ": all equal"]
+    differs = report.get("differs") or []
+    found = [f"written   {report['written']}" if "written" in report else f"checked   {report['checked']}",
+             "compared  " + ", ".join(f"{n} {what}" for what, n in report["compared"].items()) + (": all equal" if not differs else ""),
+             *(f"DIFFERS   {line}" for line in differs)]
     if layers and not off:
         found.append(f"Gerber    {len(layers)} of {len(layers)} layers agree within {max(layer.off.within or 0 for layer in layers)} mm")
     found += [f"Gerber    {x.name} DIFFERS: {x.off.more.area:.3f} mm² more, {x.off.less.area:.3f} mm² less, beyond {TOLERANCE} mm" for x in off]
     if editor := report.get("editor"):
-        found.append(f"EasyEDA   {editor['drc_errors']} DRC errors")
-    return found + [f"changed   {line}" for line in report["changed"]]
+        found.append(f"EasyEDA   {editor['drc_errors']} DRC errors" + (
+            f"; KiCad's check of the source: {_said(editor['kicad_finds_in_the_source'])}" if "kicad_finds_in_the_source" in editor else ""))
+    return found + [f"changed   {line}" for line in report.get("changed") or ()]

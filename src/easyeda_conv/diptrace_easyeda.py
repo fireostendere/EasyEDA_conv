@@ -19,7 +19,6 @@ import re
 import secrets
 import time
 import xml.etree.ElementTree as ET
-import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import replace
@@ -39,7 +38,6 @@ from .xml_load import load_export
 
 MIL = 0.0254  # mm
 GRID = 0.254  # mm: a sheet counts in 0.01 inch
-VERSION = "4.1.128"  # of the editor whose blank project easyeda_blank.jsonl is
 TEXT = 0.4935 * 0.8 / GRID  # DipTrace points -> height of a sheet's letters
 TOLERANCE = 2e-3  # mm: rounding on the way there and back
 PART, FLAG, PORT, FRAME, DRAWING = 2, 18, 19, 20, 21  # kinds of symbol
@@ -90,7 +88,7 @@ class _Doc:
         user = {"uuid": out.uid("user"), "nickname": "local", "username": "local", "avatar": ""}
         out.lines.append(_json({"type": "DOCHEAD", "ticket": 1}) + "||" + _json(
             {"docType": kind, "client": out.uid("client"), "uuid": uuid, "updateTime": out.now,
-             "version": str(out.now), "editVersion": VERSION, "user": user}) + "|")
+             "version": str(out.now), "editVersion": easyeda_pro.VERSION, "user": user}) + "|")
         if meta:
             self.add("META", "META", **meta)
 
@@ -1274,10 +1272,7 @@ def convert(board: Path, schematic: Path, out: Path, *, title: str | None = None
     draft = home / f".{secrets.token_hex(6)}.epro2"
     made: Path | None = None
     try:
-        with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("project2.json", json.dumps({"title": title, "cbb_project": False, "editorVersion": VERSION,
-                                                          "introduction": "", "description": "", "custom_tags": ""}))
-            archive.writestr(title + ".epru", stream)
+        easyeda_pro.pack(draft, title, stream)
         off, counted = compare(writer, draft)
         report: dict[str, Any] = {"written": str(out), "compared": counted}
         if not off and editor:

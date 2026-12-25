@@ -72,7 +72,7 @@ def _symbols(cache: Path, kicad_cli: str, work: Path) -> dict[str, str]:
     show = _windows if kicad_cli.lower().endswith(".exe") else str
     done = kicad_program.run(kicad_cli, "sym", "upgrade", "-o", show(new), show(old))
     if not new.is_file():
-        raise ValueError(f"KiCad did not read {cache.name}: " + (done.stderr or done.stdout).decode(errors="replace")[-600:])
+        raise ValueError(f"KiCad did not read {cache.name}: " + kicad_program.said(done))
     text = new.read_text(encoding="utf-8")
     pieces = {_key(str(parse(text[a:b])[1])): text[a:b] for name, a, b in _children(text) if name == "symbol"}
     found = {}
