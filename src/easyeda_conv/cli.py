@@ -51,7 +51,6 @@ def convert(paths: Iterable[Path], out: Path, *, title: str | None = None, edito
             easyeda = easyeda or easyeda_editor.find()
         made = diptrace_easyeda.convert(board, sheets, out, title=title, editor=easyeda)
     else:
-        easyeda = easyeda or easyeda_editor.find()
         if kinds & KICAD:
             boards = {p.with_suffix(".kicad_pcb") for p in paths}
             if len(boards) > 1 or not kinds <= KICAD:
@@ -59,10 +58,14 @@ def convert(paths: Iterable[Path], out: Path, *, title: str | None = None, edito
             board = boards.pop()
             if not board.is_file():
                 raise ValueError(f"{board} is not there: a KiCad project is converted with its board")
+            easyeda = easyeda or easyeda_editor.find()
             kicad = kicad or kicad_program.find(11 if kicad_11.version(board.read_text(encoding="utf-8")) > kicad_11.KICAD_10 else 0)
             made = kicad_easyeda.check(board, out, easyeda, kicad_cli=kicad, proven=proven) if check else \
                 kicad_easyeda.convert(board, out, easyeda, title=title, kicad_cli=kicad, proven=proven)
         else:
+            if gone := [p for p in paths if not p.exists()]:
+                raise ValueError(f"{gone[0]} is not there")
+            easyeda = easyeda or easyeda_editor.find()
             kicad = kicad or kicad_program.find(0 if odb.is_job(paths[0]) else 11)
             made = foreign.convert(paths, out, easyeda, title=title, kicad_cli=kicad, proven=proven, check=check)
     if only := (made.get("editor") or made.get("kicad_check") or {}).get("OPEN_ONLY_HERE"):

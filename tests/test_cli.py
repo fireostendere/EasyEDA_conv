@@ -18,8 +18,10 @@ def layer(name, here, there):
 
 
 @pytest.fixture
-def called(monkeypatch):
+def called(monkeypatch, tmp_path):
     """The converters replaced by what they are given; `proof` is what they find."""
+    for name in ("a.PcbDoc", "a.SchDoc", "a.lay6"):
+        (tmp_path / name).touch()
     said = {"proof": [layer("F.Cu", box(0, 0, 9, 5), box(0, 0, 9, 5))]}
 
     def fake(module):
@@ -79,7 +81,7 @@ def test_the_page_speaks_chinese():
 def test_a_net_that_is_open_only_here_is_a_difference(tmp_path, called, capsys, file, out, part):
     for only, code in (([], 0), (["GND"], cli.DIFFERS)):
         called["more"] = {part: {"drc_errors": 1, "OPEN_ONLY_HERE": only}}
-        assert cli.main([file, "--out", str(tmp_path / out), "--editor", "none", "--kicad-cli", "none"]) == code
+        assert cli.main([str(tmp_path / file), "--out", str(tmp_path / out), "--editor", "none", "--kicad-cli", "none"]) == code
         assert ("DIFFERS   connections: joined in the source, open here by the DRC: GND" in capsys.readouterr().out) == bool(only)
 
 
@@ -87,4 +89,4 @@ def test_letters_a_pipe_of_windows_cannot_take(tmp_path, monkeypatch):
     pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp936", write_through=True)
     monkeypatch.setattr(sys, "stderr", pipe)
     assert cli.main([str(tmp_path / "0.1 mm².brd"), "--out", str(tmp_path / "a.epro2")]) == 2
-    assert b"0.1 mm?.brd is not a file" in pipe.buffer.getvalue()
+    assert b"0.1 mm?.brd is not there" in pipe.buffer.getvalue()
