@@ -122,6 +122,17 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
                 first.result()
         one_project(files.altium, folders, project, twin)
         if board.is_file():
+            said, least, odd = altium.clearances(altium.rules(files.altium.boards[0]))
+            project.with_suffix(".kicad_dru").write_text(said, encoding="utf-8")
+            if least is not None:  # KiCad has one number, which none of its rules goes below
+                settings = json.loads(project.read_text(encoding="utf-8"))
+                settings["board"]["design_settings"]["rules"]["min_clearance"] = least
+                for kind in settings["net_settings"]["classes"]:
+                    if kind["name"] == "Default":
+                        kind["clearance"] = least
+                project.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
+            for name in odd:
+                changed[f"the clearance rule {name}: it speaks of more than nets and kinds of copper, EasyEDA has no such rule"] = 1
             text, n = designated(board.read_text(encoding="utf-8"), files.altium.designators())
             if n:
                 board.write_text(text, encoding="utf-8")

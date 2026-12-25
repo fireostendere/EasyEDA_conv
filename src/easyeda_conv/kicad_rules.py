@@ -9,7 +9,6 @@ the DRC would call an error what KiCad allows; the tables of the classes keep th
 from __future__ import annotations
 
 import copy
-import json
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -21,7 +20,8 @@ from .kicad_board import _all, _one
 from .sexpr import parse
 
 COPPER = tuple(range(7))  # rows of EasyEDA's clearance table: 0 track, 1-4 pads, 5 via, 6 fill, 7 pour
-KINDS = {"Track": (0,), "Pad": (1, 2, 3, 4), "Via": (5,), "Zone": (7,)}
+KINDS = {"Track": (0,), "Pad": (1, 2, 3, 4), "Via": (5,), "Graphic": (6,), "Zone": (7,)}
+PADS = {"SMD": (1, 3), "Through-hole": (2, 4)}
 EDGES, HOLE = (8, 11), 12  # a cut-out and the board's outline
 ALL = ("", "")
 FREE = 10000.0  # mil: EasyEDA wants some limit for the skew of a pair, KiCad has none of its own
@@ -68,7 +68,9 @@ def _condition(text: str) -> tuple[Scope, tuple[Any, Any], bool]:
     scope, kinds, exact = ALL, {"A": None, "B": None}, "||" not in text
     for atom in filter(None, (a.strip() for a in text.split("&&"))):
         if (m := re.fullmatch(r"([AB])\.Type == '(\w+)'", atom)) and m[2] in KINDS:
-            kinds[m[1]] = KINDS[m[2]]
+            kinds[m[1]] = kinds[m[1]] or KINDS[m[2]]
+        elif (m := re.fullmatch(r"([AB])\.Pad_Type == '([\w-]+)'", atom)) and m[2] in PADS:
+            kinds[m[1]] = PADS[m[2]]
         elif (m := re.fullmatch(r"[AB]\.(NetClass|NetName) == '([^'*?]+)'", atom)
               or re.fullmatch(r"[AB]\.(has(?:Exact)?Netclass)\('([^'*?]+)'\)", atom)) and scope == ALL:
             scope = "NET" if m[1] == "NetName" else "NET_CLASS", m[2]

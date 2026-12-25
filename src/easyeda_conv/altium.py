@@ -1,5 +1,5 @@
-"""What of an Altium project KiCad's importer leaves out: which files belong to it, how far its names reach, and which part
-of the board is which on the sheets. Read from Altium's own files."""
+"""What of an Altium project KiCad's importer leaves out: which files belong to it, how far its names reach, which part
+of the board is which on the sheets, and the clearances by kind of copper. Read from Altium's own files."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from configparser import ConfigParser, Error
+from itertools import combinations_with_replacement
 from pathlib import Path, PureWindowsPath
 
 import olefile
@@ -17,6 +18,11 @@ SHEETS = {".schdoc", ".cmschdoc", ".csschdoc", ".swschdoc"}
 PORT, ENTRY, BOX, PART, DESIGNATOR = "18", "16", "33", "1", "34"  # numbers of records; BOX is the file name of a sheet symbol
 AUTOMATIC, GLOBAL = 0, 3  # HierarchyMode of the project file; 1 is flat, 2 and 4 are hierarchical
 IDS = uuid.UUID("6f9619ff-8b86-d011-b42d-00cf4fc964ff")  # KiCad makes the path of a footprint from Altium's id with this
+KINDS = {"Track": "{0}.Type == 'Track'", "SMDPad": "{0}.Type == 'Pad' && {0}.Pad_Type == 'SMD'",
+         "THPad": "{0}.Type == 'Pad' && {0}.Pad_Type == 'Through-hole'", "Via": "{0}.Type == 'Via'", "Region": "{0}.Type == 'Graphic'",
+         "Poly": "{0}.Type == 'Zone'"}  # Altium's kinds of copper, but for texts, in the words of KiCad's custom rules
+WORDS = {"all": tuple(KINDS), "istrack": ("Track",), "ispad": ("SMDPad", "THPad"), "isvia": ("Via",), "isthruvia": ("Via",),
+         "inpolygon": ("Poly",), "inpoly": ("Poly",), "inlayerclass('signal layers')": tuple(KINDS)}  # of Altium's queries
 
 
 def records(path: Path) -> list[dict[str, str]]:
@@ -33,18 +39,101 @@ def records(path: Path) -> list[dict[str, str]]:
         rows = [line for line in path.read_bytes().splitlines() if line.startswith(b"|")]
         if not rows:
             raise ValueError(f"{path.name} is no sheet of Altium")
+    return [_fields(row) for row in rows]
+
+
+def _fields(row: bytes) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for piece in row.rstrip(b"\0").split(b"|"):
+        key, mark, value = piece.partition(b"=")
+        name = key.decode("latin-1").upper()
+        if mark and name.startswith("%UTF8%"):
+            fields[name[6:]] = value.decode("utf-8", "replace")
+        elif mark:
+            fields.setdefault(name, value.decode("cp1252", "replace"))
+    return fields
+
+
+def rules(board: Path) -> list[dict[str, str]]:
+    """The board's design rules that are switched on, the weakest first."""
+    rows, at = [], 0
+    if olefile.isOleFile(board):
+        with olefile.OleFileIO(board) as ole:
+            data = ole.openstream("Rules6/Data").read() if ole.exists("Rules6/Data") else b""
+        while at + 6 <= len(data):
+            size = int.from_bytes(data[at + 2:at + 6], "little") & 0xFFFFFF  # the two bytes before say which kind of rule it is
+            rows.append(_fields(data[at + 6:at + 6 + size]))
+            at += 6 + size
+    return sorted((r for r in rows if r.get("ENABLED") == "TRUE"), key=lambda r: -int(r.get("PRIORITY") or 1))
+
+
+def _bare(query: str) -> str:
+    """The query without parentheses around the whole of it."""
+    query = query.strip()
+    while query.startswith("(") and query.endswith(")"):
+        depth = [query[:i].count("(") - query[:i].count(")") for i in range(1, len(query))]
+        if min(depth) < 1:
+            break
+        query = query[1:-1].strip()
+    return query
+
+
+def _alternatives(query: str) -> list[tuple[str, tuple[str, ...]]]:
+    """What a query speaks of: the net or net class, in KiCad's words, and the kinds of copper, for each of its alternatives.
+    Raises ValueError when it says more than that."""
     found = []
-    for row in rows:
-        fields: dict[str, str] = {}
-        for piece in row.rstrip(b"\0").split(b"|"):
-            key, mark, value = piece.partition(b"=")
-            name = key.decode("latin-1").upper()
-            if mark and name.startswith("%UTF8%"):
-                fields[name[6:]] = value.decode("utf-8", "replace")
-            elif mark:
-                fields.setdefault(name, value.decode("cp1252", "replace"))
-        found.append(fields)
+    for part in re.split(r"\s+or\s+", _bare(query), flags=re.IGNORECASE):
+        nets, kinds = "", tuple(KINDS)
+        for atom in map(_bare, re.split(r"\s+and\s+", _bare(part), flags=re.IGNORECASE)):
+            if (m := re.fullmatch(r"(InNet|InNetClass)\('([^']+)'\)", atom, re.IGNORECASE)) and not nets:
+                nets = f"A.NetName == '{m[2]}'" if m[1].lower() == "innet" else f"A.hasNetclass('{m[2]}')"
+            elif atom.lower() in WORDS:
+                kinds = tuple(k for k in kinds if k in WORDS[atom.lower()])
+            else:
+                raise ValueError(query)
+        found.append((nets, kinds))
     return found
+
+
+def clearances(found: list[dict[str, str]]) -> tuple[str, float | None, list[str]]:
+    """The clearance rules among `found` as KiCad's custom rules: its importer takes one number for all copper of the board. Then
+    the least of them, in mm, that goes for all nets, and the names of those that say more than nets and kinds of copper."""
+    tables: dict[str, dict[tuple[str, str], float]] = {"": {}}
+    holes, odd = None, []
+    mm = lambda text: float(text) * 0.0254  # noqa: E731
+    for row in found:
+        if row.get("RULEKIND") != "Clearance":
+            continue
+        try:
+            usual = mm(row["GAP"].removesuffix("mil"))
+            own = {frozenset(k.replace("ClearanceObj_", "") for k in pair.split("-")): mm(value) / 10000
+                   for pair, _, value in (p.partition(":") for p in row.get("OBJECTCLEARANCES", "").split(";") if p)}
+            sides = [(a, b) for a in _alternatives(row["SCOPE1EXPRESSION"]) for b in _alternatives(row["SCOPE2EXPRESSION"])]
+            if row.get("NETSCOPE") == "SameNet" or row.get("LAYERKIND", "SameLayer") != "SameLayer" or any(a[0] and b[0] for a, b in sides):
+                raise ValueError(row["NETSCOPE"])
+        except (KeyError, ValueError):
+            odd.append(row.get("NAME", "?"))
+            continue
+        for (nets, ones), (more, others) in sides:
+            nets = nets or more
+            for table in (tables.setdefault(nets, dict(tables[""])),) if nets else tables.values():
+                table.update({(a, b): own.get(frozenset((a, b)), usual) for a, b in combinations_with_replacement(KINDS, 2)
+                              if a in ones and b in others or b in ones and a in others})
+            if not nets and set(ones) == set(others) == set(KINDS):
+                holes = min(own.get(frozenset((k, "Hole")), usual) for k in KINDS)
+    said = ["(version 1)"]
+    for nets, table in tables.items():
+        for pair, gap in table.items():
+            for a, b in {pair, pair[::-1]} if nets else (pair,):  # the net may be that of either
+                when = " && ".join(filter(None, (nets, KINDS[a].format("A"), KINDS[b].format("B"))))
+                said.append(f'(rule "Clearance of {a} and {b}" (condition {_quoted(when)}) (constraint clearance (min {gap:.5f}mm)))')
+    if holes is not None:
+        said.append(f'(rule "Clearance of holes" (constraint hole_clearance (min {holes:.5f}mm)))')
+    return "\n".join(said) + "\n", min(tables[""].values(), default=None), odd
+
+
+def _quoted(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 class Project:

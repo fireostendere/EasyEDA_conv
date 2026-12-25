@@ -1,10 +1,9 @@
 """Projects of other tools by KiCad 11: its new board format, and what its importers leave to be put right."""
 
-from pathlib import Path
 
 import pytest
 
-from easyeda_conv import altium, foreign, kicad_program
+from easyeda_conv import altium, foreign, kicad_program, kicad_rules
 from easyeda_conv.kicad_11 import Unsupported, as_ten
 from easyeda_conv.kicad_board import read_board
 
@@ -38,6 +37,28 @@ def test_a_part_is_called_as_on_the_sheets_and_keeps_its_text(tmp_path):
     text, n = foreign.designated(BOARD % ident, {ident: "J1"})
     assert n == 1 and '(property "Reference" "J1" (at 1 2 0) (layer "F.SilkS") (hide yes)' in text and '(fp_text user "USB" (at 1 2 0)' in text
     assert foreign.designated(BOARD % ident, {ident: "USB"})[1] == 0
+
+
+def test_altium_s_clearances_by_kind_of_copper():
+    rule = lambda priority, gap, one="All", two="All", **more: {  # noqa: E731
+        "RULEKIND": "Clearance", "NAME": f"rule {priority}", "PRIORITY": str(priority), "GAP": f"{gap}mil", "SCOPE1EXPRESSION": one, "SCOPE2EXPRESSION": two, **more}
+    kinds = "ClearanceObj_Track-ClearanceObj_Track:60000;ClearanceObj_Track-ClearanceObj_THPad:80000;ClearanceObj_Via-ClearanceObj_Hole:110000"
+    said, least, odd = altium.clearances([  # the weakest first
+        rule(6, 12, OBJECTCLEARANCES=kinds), rule(5, 7, "InNet('A') Or (InNetClass('Power'))"), rule(4, 20, "InPolygon"),
+        rule(3, 9, "(InLayerClass('Signal Layers') AND IsTrack)", "((IsVia))"), rule(2, 0, "IsKeepOut", "InComponentClass('Opto')"),
+        rule(1, 1, "(InNet('A') Or InNet('B')) And IsPad")])
+    assert least == pytest.approx(6 * 0.0254) and odd == ["rule 2", "rule 1"]
+    got = {}
+    for one in kicad_rules.custom(said):  # the later ones are the stronger
+        assert one.exact
+        for i in one.kinds[0] or ():
+            for j in one.kinds[1] or ():
+                got[one.scope, max(i, j), min(i, j)] = round(one.low / 0.0254, 3)
+    TRACK, SMD, HOLED, VIA, POUR = 0, 1, 2, 5, 7
+    everywhere = {pair: got[kicad_rules.ALL, *pair] for pair in ((TRACK, TRACK), (HOLED, TRACK), (SMD, TRACK), (VIA, TRACK), (POUR, TRACK), (POUR, POUR))}
+    assert everywhere == {(TRACK, TRACK): 6, (HOLED, TRACK): 8, (SMD, TRACK): 12, (VIA, TRACK): 9, (POUR, TRACK): 20, (POUR, POUR): 20}
+    assert [got[scope, i, TRACK] for scope in (("NET", "A"), ("NET_CLASS", "Power")) for i in (TRACK, SMD, VIA, POUR)] == [7, 7, 9, 20] * 2
+    assert [round(c.low / 0.0254, 3) for c in kicad_rules.custom(said) if c.what == "hole_clearance"] == [11]
 
 
 SHEET = '''(kicad_sch (version 20261130)
