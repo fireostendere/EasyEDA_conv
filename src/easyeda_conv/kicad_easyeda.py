@@ -1610,12 +1610,14 @@ def _plain_land(points: list[Point], r: float) -> tuple[dict[str, Any], Point] |
 
 
 def _paths(shape: Shape) -> list[list[Any]]:
-    """An area of copper as EasyEDA has it: the outline and the holes, which are holes there when they go round the other way."""
+    """An area of copper as EasyEDA has it: the outline and the holes, which are holes there when they go round the other way.
+    A hole so narrow that two corners are left of it is none: with one the editor leaves the whole area out of its Gerber files."""
     area = max(shapely.get_parts(shape.bone), key=lambda part: part.area)
     if not area.interiors:
         return [_ring(shape.points)]
     area = shapely.orient_polygons(area)
-    return [_ring(ring.coords[:-1]) for ring in (area.exterior, *area.interiors)]
+    outline, *holes = (_ring(ring.coords[:-1]) for ring in (area.exterior, *area.interiors))
+    return [outline, *(hole for hole in holes if len(hole) >= 9)]  # x, y, "L", two corners more, and back to the first
 
 
 def area(pad: Pad) -> float:

@@ -935,3 +935,10 @@ def test_pours_the_editor_left_empty_are_named(tmp_path):
     records.insert(at + 1, [{"type": "POURED", "ticket": 1, "id": json.dumps(["POURED", ident])}, {"pourFill": [{"path": [[0, 0]]}]}])
     easyeda_pro.pack(tmp_path / "full.epro2", "full", _text(records))
     assert len(_bare_pours(tmp_path / "full.epro2")) == len(bare) - 1
+
+
+def test_a_hole_that_rounding_flattened_is_left_out():
+    """A hole of two corners in an area makes the editor leave the whole area out of its Gerber files."""
+    hole, flat = [(2, 2), (4, 2), (4, 4)], [(6, 6), (8, 6), (8, 6.00002)]
+    outline, *holes = kicad_easyeda._paths(Shape(tuple(seamed([(0, 0), (10, 0), (10, 10), (0, 10)], [hole, flat])), filled=True))
+    assert len(outline) >= 11 and [len(ring) for ring in holes] == [9]
