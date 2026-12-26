@@ -6,9 +6,13 @@
 python cases/run.py --projects --own
 ```
 
-每一行来自同一条命令：转换、读回比对、两套 EDA 的 Gerber 逐层对比（容差 0.02 mm）、编辑器 DRC。175 个工程中 171 个完成转换，1864 层中 1863 层一致；2 个没有可比的层（只有原理图，或没有板框和焊盘）。铺铜和文字不参与逐层对比。
+每一行来自同一条命令：转换、读回比对、两套 EDA 的 Gerber 逐层对比（容差 0.02 mm）、编辑器 DRC。175 个工程中 171 个完成转换，1864 层中 1864 层一致；2 个没有可比的层（只有原理图，或没有板框和焊盘）。铺铜和文字不参与逐层对比。
 
-*Every row comes from one command: conversion, comparison after reading back, the Gerber files of both programs layer by layer (0.02 mm), and the editor's DRC. 171 of 175 projects convert, 1863 of 1864 layers agree; 2 have no layers to compare: sheets alone, or a board without an outline and pads. Poured copper and texts are left out of the layers.*
+`odb-quench_fmc_dac` 用 `a38bd4c` 重测。在 `949c882` 中它的底层铜少了一块（退出码 3）：这块铜皮里有一个孔在取整后只剩两个角，编辑器会把这样的整块铜皮从 Gerber 中省略。其余工程里没有这样的孔，所以没有重测。
+
+*Every row comes from one command: conversion, comparison after reading back, the Gerber files of both programs layer by layer (0.02 mm), and the editor's DRC. 171 of 175 projects convert, 1864 of 1864 layers agree; 2 have no layers to compare: sheets alone, or a board without an outline and pads. Poured copper and texts are left out of the layers.*
+
+*`odb-quench_fmc_dac` was measured again with `a38bd4c`. In `949c882` its bottom layer lacked an area of copper (exit code 3): rounding had left two corners of a hole in it, and the editor leaves such an area out of its Gerber files. No other project here has such a hole, so the others were not repeated.*
 
 ## 按来源 / By format
 
@@ -28,8 +32,8 @@ python cases/run.py --projects --own
 | P-CAD | 1 | 1 | – | 0 | – |
 | CADSTAR | 2 | 2 | 2/2 | 0 | – |
 | OrCAD | 1 | 1 | – | 0 | – |
-| ODB++ | 69 | 66 | 65/66 | 0 | – |
-| 合计 / all | 175 | 171 | 168/169 | 1 | 0/71 |
+| ODB++ | 69 | 66 | 66/66 | 0 | – |
+| 合计 / all | 175 | 171 | 169/169 | 1 | 0/71 |
 
 
 ## 未转换 / Not converted
@@ -41,7 +45,7 @@ python cases/run.py --projects --own
 
 ## 有层不一致 / Layers that differ
 
-- `odb-quench_fmc_dac`：B.Cu
+- 无
 
 ## 仅迁移后断开的网络 / Nets open only after the move
 
@@ -231,7 +235,7 @@ ODB++ 由本工具自己读取，所以另外用原厂文件核对：126 个公�
 | [spacelab-ufsc/daughterboards](https://github.com/spacelab-ufsc/daughterboards/tree/f2b8268eb6401529ba5fe190cf1aaaa260a7ff0c) `odb-daughterboards` | ODB++ · Altium Designer | 10/10 | 0 | 14 | 2 nets open |  |
 | [spiricom/Electrosteel_embedded](https://github.com/spiricom/Electrosteel_embedded/tree/a7ea0cd6ae62d5c8d663c7c9a87fb2bb790c8f31) `odb-electrosteel_embedded` | ODB++ · Autodesk Fusion | 12/12 | 0 | 0 |  |  |
 | [subutai-attic/liquid-router](https://github.com/subutai-attic/liquid-router/tree/64defac8b8da33e05e30e5c7b7b3699a1ac96c07) `odb-liquid-router` | ODB++ · Altium Designer | 18/18 | 0 | 81 | KiCad did not say, 2 nets open |  |
-| [tiqi-group/quench_fmc_dac](https://github.com/tiqi-group/quench_fmc_dac/tree/d1b35176c9bb81cb4e6cb41e24d9134cbbf8e17d) `odb-quench_fmc_dac` | ODB++ · Altium Designer | 15/16 | 0 | 180 | hole_clearance 35, copper_edge_clearance 22, 1 nets open |  |
+| [tiqi-group/quench_fmc_dac](https://github.com/tiqi-group/quench_fmc_dac/tree/d1b35176c9bb81cb4e6cb41e24d9134cbbf8e17d) `odb-quench_fmc_dac` | ODB++ · Altium Designer | 16/16 | 0 | 181 | hole_clearance 35, copper_edge_clearance 22, 1 nets open |  |
 | [whutddk/MK64F-platform](https://github.com/whutddk/MK64F-platform/tree/e1c621d24e3b92de2cef457410ae4b40ca59c61e) `odb-mk64f-platform` | ODB++ · Cadence Allegro | 12/12 | 0 | 0 |  |  |
 | [wolvwatch/wolv](https://github.com/wolvwatch/wolv/tree/818b1b9c7944c09158579de924da8713d8dc9c17) `odb-wolv` | ODB++ · Altium Designer | 16/16 | 0 | 0 |  |  |
 | [ximtech/ai-meter](https://github.com/ximtech/ai-meter/tree/48e7643586860c21925f2264b75cabbd86e43fe0) `odb-ai-meter` | ODB++ · Altium Designer | 10/10 | 0 | 3 | 1 nets open |  |
