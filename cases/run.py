@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import textwrap
 import time
 import urllib.parse
 import urllib.request
@@ -264,13 +265,14 @@ def _rows(head: list[str], rows: list[list[str]]) -> str:
 def summary(found: list[dict[str, Any]]) -> str:
     """The results of each format in a row, and of all together."""
     own = any("own" in one for one in found)
-    head = ["来源 / from", "工程 / projects", "已转换 / converted", "每层一致 / every layer the same", "有网络仅迁移后断开 / with a net open only here"] + (
-        ["自带导入：每层一致且引脚无误 / own import: every layer and pin right"] if own else [])
+    head = ["来源 / from", "工程 / projects", "已转换 / converted", "每层一致，在可比的工程中 / every layer the same, of those with layers to compare", "有网络仅迁移后断开 / with a net open only here"] + (
+        ["自带导入：全部一致 / own import: nothing differs"] if own else [])
 
     def row(name: str, those: list[dict[str, Any]]) -> list[str]:
         made = [one for one in those if "layers" in one]
         theirs = [one["own"] for one in those if "own" in one]
-        return [name, str(len(those)), str(len(made)), str(sum(bool(one["layers"]) and not one["differ"] for one in made)), str(sum(bool(one["open_only_here"]) for one in made))] + (
+        held = [one for one in made if one["layers"]]
+        return [name, str(len(those)), str(len(made)), f"{sum(not one['differ'] for one in held)}/{len(held)}" if held else "–", str(sum(bool(one["open_only_here"]) for one in made))] + (
             [f"{sum(not o['exit'] for o in theirs)}/{len(theirs)}" if theirs else "–"] if own else [])
     return _rows(head, [*(row(tool, [one for one in found if one["tool"] == tool]) for tool in dict.fromkeys(one["tool"] for one in found)), row("合计 / all", found)])
 
@@ -281,8 +283,8 @@ def table(found: list[dict[str, Any]]) -> str:
     head = ["工程 / project", "来源 / from", "Gerber 层一致 / layers the same", "仅迁移后断开 / open only here", "DRC", "KiCad 在源工程中发现 / KiCad finds in the source"] + \
         (["自带导入：层一致，错误引脚 / own import: layers, pins on a wrong net"] if own else [])
     rows = [[f"[{one['repo']}](https://github.com/{one['repo']}/tree/{one['commit']}) `{one['name']}`", " · ".join(filter(None, (one["tool"], one.get("by")))),
-             (f"{one['layers'] - len(one['differ'])}/{one['layers']}" if one["layers"] else "没有可比的层 / no layers to compare") if "layers" in one else f"✗ {one.get('said', '')[:120]}".replace("|", "/").replace("\n", " "),
-             str(len(one.get("open_only_here", []))), str(one.get("drc", "")), _source(one)] + ([_own(one) if "own" in one else ""] if own else []) for one in found]
+             (f"{one['layers'] - len(one['differ'])}/{one['layers']}" if one["layers"] else "没有可比的层 / no layers to compare") if "layers" in one else "✗ " + textwrap.shorten(one["said"].removeprefix("ERROR: ").replace("|", "/"), 120, placeholder=" …"),
+             str(len(one["open_only_here"])) if "layers" in one else "", str(one.get("drc", "")), _source(one)] + ([_own(one) if "own" in one else ""] if own else []) for one in found]
     return _rows(head, rows)
 
 
