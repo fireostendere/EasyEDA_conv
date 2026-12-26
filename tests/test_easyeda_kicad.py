@@ -46,12 +46,12 @@ def changed(source: Path, out: Path, *pairs: tuple[bytes, bytes]) -> Path:
 
 @pytest.fixture
 def silent(monkeypatch):
-    """KiCad's check with nothing to say; the test may put in what KiCad does to the board."""
-    said = {"does": lambda file: None}
+    """KiCad's check with nothing to say; the test may put in what KiCad does to the board and which nets it calls open."""
+    said = {"does": lambda file: None, "open": []}
 
     def checked(folder, title, sheets, cli):
         said["does"](folder / f"{title}.kicad_pcb")
-        return {"violations": [], "unconnected_items": []}
+        return {"violations": [], "unconnected_items": [{"items": [{"description": f"Track [{net}] on F.Cu"}]} for net in said["open"]]}
 
     monkeypatch.setattr(easyeda_kicad, "checked", checked)
     monkeypatch.setattr(kicad_program, "find", lambda: "kicad-cli")
@@ -94,6 +94,29 @@ def test_nets_that_touch_in_the_source_are_named_and_no_reason_to_stop(tmp_path,
     silent["does"] = merges
     report = convert(changed(epro, tmp_path / "in.epro"), tmp_path / "out")
     assert report["SHORTED_IN_THE_SOURCE"] == ["SIG touches GND: KiCad gives 1 of its tracks and vias the net GND"]
+
+
+def test_copper_without_a_net_may_take_the_one_it_touches(tmp_path, epro, silent, monkeypatch):  # noqa: F811
+    def names(file):  # as KiCad does with an area that touches a net and has none
+        file.write_text(re.sub(r'(\(gr_poly [^\n]*\(layer "F.Cu"\))', r'\g<1> (net 1)', file.read_text(), count=1))
+
+    area = b'["FILL", "f1", 0, "", 1, 0.2, 0, [[200, 200, "L", 400, 200, 400, 400, 200, 400, 200, 200]], 0]'
+    silent["does"], silent["open"] = names, ["GND", "SIG"]
+    monkeypatch.setattr(easyeda_kicad, "open_nets", lambda b: {"GND", "SIG"} if b.stats.get("fills") is not None else set())
+    report = convert(changed(epro, tmp_path / "in.epro", (b'["PAD", "e10"', area + b'\n["PAD", "e10"')), tmp_path / "out")
+    assert report["SHORTED_IN_THE_SOURCE"] == [] and "copper without a net, which KiCad gives the net of what it touches" in report["changed"]
+    assert report["kicad_check"]["OPEN_ONLY_HERE"] == ["GND", "SIG"]  # no net is excused for it, as one that touches another is
+
+
+def test_an_open_net_is_believed_when_its_copper_is_in_pieces(tmp_path, epro, silent):  # noqa: F811
+    source, silent["open"] = changed(epro, tmp_path / "in.epro"), ["SIG"]
+    for pieces, only in ((set(), []), ({"SIG"}, ["SIG"])):
+        out = tmp_path / f"out{len(pieces)}"
+        with pytest.MonkeyPatch.context() as patch:  # the source is whole; what KiCad saved is whole or not
+            patch.setattr(easyeda_kicad, "open_nets", lambda board, pieces=pieces: pieces if board.stats.get("fills") is not None else set())
+            report = convert(source, out)
+        assert report["kicad_check"]["OPEN_ONLY_HERE"] == only
+        assert any("calls open though their copper is in one piece (SIG)" in line for line in report["changed"]) == (not only)
 
 
 def written(path: Path) -> tuple[Written, str]:
@@ -158,6 +181,33 @@ def test_copper_drawn_on_a_pad_belongs_to_it(tmp_path, epro):  # noqa: F811
     assert t.count('(net_tie_pad_groups "1, 2")') == 2 and "smd custom" not in t
 
 
+def test_lands_and_openings_of_each_layer_go_over(tmp_path, epro, silent):  # noqa: F811
+    """What a via and a drilled pad have on one layer and not on another, and an area of copper with a hole."""
+    layers = lambda first, last, **pad: {"startLayer": first, "endLayer": last, "pad": {"padType": "ELLIPSE", **pad}}  # noqa: E731
+    new = [["RULE", "9", "mask", 1, ["mm", 2, 2, None, None]],
+           ["VIA", "v1", 0, "SIG", "", 700, 800, 12, 24, 0, 2, -1000, [15]],  # open above as pads are, no land on the third layer
+           ["VIA", "v2", 0, "SIG", "", 800, 800, 12, 24, 0, -1000, 5, []],  # open below, wider than KiCad's vias can be
+           ["PAD", "p1", 0, "GND", 12, "7", 1700, 300, 0, ["ROUND", 36, 36], ["ELLIPSE", 60, 60], [layers(2, 2, width=80, height=80)],
+            0, 0, 0, 1, 0, 0, 0, None, None, 0, [15, 16]],
+           ["PAD", "p2", 0, "GND", 12, "8", 1850, 300, 90, ["ROUND", 36, 36], ["RECT", 60, 90, 0], [layers(2, 2, width=20, height=20)],
+            0, 0, 0, 1, 0, None, None, None, None, 0, [16]],
+           ["PAD", "p3", 0, "GND", 12, "9", 1850, 600, 90, ["ROUND", 36, 36], ["RECT", 60, 90, 0],
+            [{"startLayer": 2, "endLayer": 2, "pad": {"padType": "POLYGON", "path": [1800, 550, "L", 1900, 550, 1850, 660, 1800, 550]}}], 0, 0, 0, 1, 0, None, None],
+           ["PAD", "p4", 0, "", 12, "5", 1700, 900, 0, ["ROUND", 36, 36], ["ELLIPSE", 60, 60], [], 0, 0, 0, 0, 0, None, None],  # no plating: KiCad drops its number
+           ["FILL", "f1", 0, "GND", 1, 0.2, 0, [[200, 200, "L", 400, 200, 400, 400, 200, 400, 200, 200], [260, 260, "L", 260, 340, 340, 340, 340, 260, 260, 260],
+                                                      ["CIRCLE", 230, 230, 10, False]], 0]]  # the second goes round as the outline does: no hole
+    more = "\n".join(json.dumps(r) for r in new).encode()
+    report = convert(changed(epro, tmp_path / "in.epro", (b'["PAD", "e10"', more + b'\n["PAD", "e10"')), tmp_path / "out")
+    assert report["compared"]["lands of vias"] == 1 and report["compared"]["lands of pads"] == 4 and report["compared"]["openings of vias"] == 1
+    assert any("openings of the mask over vias, drawn" in line for line in report["changed"])
+    b = read_board(tmp_path / "out" / "out.kicad_pcb")
+    lands = {p.number: {i: land and round(polygon_area(land.points) ** 0.5 if land.filled else 2 * land.radius, 2) for i, land in p.lands.items()} for p in b.pads if p.number in "789"}
+    assert lands["7"] == {1: None, 2: None, 3: 2.03} and lands["8"] == {} and lands["9"][3] == pytest.approx(1.88, abs=0.01)
+    assert next(p for p in b.pads if p.number == "8").layers == {0, 1}  # a land no larger than the hole is none
+    assert polygon_area(next(p for p in b.pads if p.copper).shape.points) == pytest.approx((200 ** 2 - 80 ** 2) * MIL ** 2, rel=1e-4)
+    assert [f.layer for f in b.stats["figures"] if f.layer.endswith("Mask")] == ["B.Mask"]
+
+
 def test_small_things():
     assert escaped("A/B") == "A{slash}B"
     assert middle((0, 0), (2, 0), 180.0) == pytest.approx((1, -1)) and middle((0, 0), (2, 0), 0.0) == pytest.approx((1, 0))
@@ -187,3 +237,15 @@ def test_a_hidden_supply_pin_is_not_joined_by_its_name(tmp_path):
     """U1.2 is a hidden pin GND that nothing reaches: KiCad would join it to GND, EasyEDA does not."""
     report = convert(MINI / "importer.epro2", tmp_path / "out")
     assert report["compared"]["pins"] == 8 and report["compared"]["keep-outs"] == 2 and report["kicad_check"]["errors"] == {}
+
+
+def test_a_copy_that_makepcb_edited_has_the_nets_of_the_source():
+    """The file is mini.kicad_pcb converted here, its tracks tidied by makePCB, whose tests hold the project before that."""
+    pins = [{(p.owner, p.number): (p.net or "").replace("{slash}", "/") for p in b.pads if p.part} for b in (read_board(MINI / "mini.kicad_pcb"), easyeda_pro.read_board(MINI / "makepcb.epro2"))]
+    assert pins[0] == pins[1] and len(pins[0]) == 8
+
+
+@needs_kicad
+def test_a_copy_that_makepcb_edited_goes_on_to_kicad(tmp_path):
+    report = convert(MINI / "makepcb.epro2", tmp_path / "out")
+    assert report["compared"]["pins"] == 8 and report["compared"]["tracks"] == 8 and report["kicad_check"]["OPEN_ONLY_HERE"] == []

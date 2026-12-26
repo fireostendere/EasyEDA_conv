@@ -205,7 +205,8 @@ def tried(project: dict[str, Any], own: bool) -> dict[str, Any]:
         if not facts.is_file():
             return found | {"said": said[-400:]}
         made = report(facts)
-        found |= {"layers": len(made["proof"]), "differ": [x["layer"] for x in made["proof"] if not x["same"]], "compared": made["compared"],
+        proof = made.get("proof", [])  # none for sheets alone, or a board without an outline
+        found |= {"layers": len(proof), "differ": [x["layer"] for x in proof if not x["same"]], "compared": made["compared"],
                   "drc": made["editor"]["drc_errors"], "open_only_here": made["editor"]["OPEN_ONLY_HERE"],
                   "open_in_the_source_too": len(made["editor"]["open_in_the_source_too"]), "source": made["editor"].get("kicad_finds_in_the_source", {})}
         if own and project["tool"] in OWN:
@@ -237,7 +238,7 @@ def projects(names: list[str], own: bool, jobs: int) -> bool:
             (OUT / "projects.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")  # each time: the run takes hours
             (OUT / "projects.md").write_text(summary(found) + "\n" + table(found), encoding="utf-8")
     good = sum(one["exit"] == 0 for one in found)
-    print(f"{good} of {len(found)} projects converted with every layer the same; the table: {OUT / 'projects.md'}")
+    print(f"{good} of {len(found)} projects converted, every layer compared is the same; the table: {OUT / 'projects.md'}")
     return good == len(found)
 
 
@@ -269,7 +270,7 @@ def summary(found: list[dict[str, Any]]) -> str:
     def row(name: str, those: list[dict[str, Any]]) -> list[str]:
         made = [one for one in those if "layers" in one]
         theirs = [one["own"] for one in those if "own" in one]
-        return [name, str(len(those)), str(len(made)), str(sum(not one["differ"] for one in made)), str(sum(bool(one["open_only_here"]) for one in made))] + (
+        return [name, str(len(those)), str(len(made)), str(sum(bool(one["layers"]) and not one["differ"] for one in made)), str(sum(bool(one["open_only_here"]) for one in made))] + (
             [f"{sum(not o['exit'] for o in theirs)}/{len(theirs)}" if theirs else "–"] if own else [])
     return _rows(head, [*(row(tool, [one for one in found if one["tool"] == tool]) for tool in dict.fromkeys(one["tool"] for one in found)), row("合计 / all", found)])
 
@@ -280,7 +281,7 @@ def table(found: list[dict[str, Any]]) -> str:
     head = ["工程 / project", "来源 / from", "Gerber 层一致 / layers the same", "仅迁移后断开 / open only here", "DRC", "KiCad 在源工程中发现 / KiCad finds in the source"] + \
         (["自带导入：层一致，错误引脚 / own import: layers, pins on a wrong net"] if own else [])
     rows = [[f"[{one['repo']}](https://github.com/{one['repo']}/tree/{one['commit']}) `{one['name']}`", " · ".join(filter(None, (one["tool"], one.get("by")))),
-             f"{one['layers'] - len(one['differ'])}/{one['layers']}" if "layers" in one else f"✗ {one.get('said', '')[:120]}".replace("|", "/").replace("\n", " "),
+             (f"{one['layers'] - len(one['differ'])}/{one['layers']}" if one["layers"] else "没有可比的层 / no layers to compare") if "layers" in one else f"✗ {one.get('said', '')[:120]}".replace("|", "/").replace("\n", " "),
              str(len(one.get("open_only_here", []))), str(one.get("drc", "")), _source(one)] + ([_own(one) if "own" in one else ""] if own else []) for one in found]
     return _rows(head, rows)
 

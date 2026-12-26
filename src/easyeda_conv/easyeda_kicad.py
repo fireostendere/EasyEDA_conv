@@ -26,8 +26,8 @@ from .diptrace_easyeda import _off, _pins
 from .easyeda_kicad_board import Written, flat
 from .easyeda_kicad_sheets import Names, Sheets, escaped, file_name
 from .easyeda_pro import MIL
-from .geom import Shape, point_in_polygon, polygon_area
-from .kicad_easyeda import _facts, board_off, netlist
+from .geom import Shape, point_in_polygon, polygon_area, seamed, solid
+from .kicad_easyeda import DUST, _facts, board_off, netlist
 from .schematic_reader import Schematic
 
 CHORD = 0.005  # of a round edge's size: how much a box around its chords may be short of it
@@ -40,7 +40,12 @@ def expected(board: Board, made: Written) -> Board:
     net = lambda name: None if (named(name) or "").startswith("unconnected-(") else named(name)  # noqa: E731
     nameless = {cid for cid, ref in made.refs.items() if not ref} | {"board"}
     owner = lambda name: "" if name in nameless else name  # noqa: E731
-    pads = [replace(p, owner=owner(p.owner), net=net(p.net)) for p in board.pads]
+    # an opening over a via that is wider or narrower than the board's margin is drawn
+    kept = lambda p: tuple([v if v is not None and abs(v - made.margin) <= 1e-3 else None for v in p.openings]) if p.via else p.openings  # noqa: E731
+    # KiCad calls no pad without plating by a number
+    unplated = {("board" if isinstance(key, tuple) else made.refs.get(str(key)) or key, name) for key, name in made.unplated}
+    pads = [kicad_board.settled(replace(p, owner=owner(p.owner), net=net(p.net), openings=kept(p), number="" if (p.owner, p.number) in unplated else p.number),
+                                len(board.layers)) for p in board.pads]
     nets = {(p.owner, p.number): p.net for p in pads if p.part}
     layers = {layer: i for layer, i in made.index.items()}
     copper: list[tuple[str, int, Shape]] = []
@@ -54,6 +59,12 @@ def expected(board: Board, made: Written) -> Board:
              for ref, home, _, at, hole, size in made.extra_pads]
     pads += [Pad("copper shape", str(r[1]), net(r[2]), frozenset({layers[r[3]]}), area, area.centre(), copper=True)
              for r in made.by_kind["TEARDROP"] if r[3] in layers for area in [Shape(tuple(map(mm, flat(r[4]))), filled=True)]]
+
+    def areas(p: Pad) -> list[Pad]:  # an outline that touches itself is read back as the areas it goes round
+        rings = solid(p.shape.points, 0.0, seamed) if p.copper and p.shape.filled else []
+        return [replace(p, shape=shape, at=shape.centre()) for r in rings for shape in [Shape(tuple(r), filled=True)]] if len(rings) > 1 else [p]
+
+    pads = [one for p in pads for one in areas(p)]
     # KiCad keeps one of two areas that are the same; a dimension on a copper layer is copper
     pads = list({(p.net, p.layers, p.shape.points, p.shape.radius) if p.copper else i: p for i, p in enumerate(pads)}.values())
     pads += [Pad("copper shape", str(r[1]), None, frozenset({layers[r[3]]}), Shape((mm(a), mm(b)), (r[5] or 6.0) * MIL / 2), mm(a), copper=True)
@@ -82,9 +93,10 @@ def board_differs(source: Board, made: Written, file: Path, nets_of_tracks: bool
     # do it once images and fills with holes are read as figures
     here = replace(here, stats={**here.stats, "figures": [], "bare": []})
     there = replace(there, pads=centred(pads), diff_pairs=[], stats={**there.stats, "cutouts": cut, "figures": [], "bare": []})
+    here, there = (replace(b, segments=[s for s in b.segments if s.length > DUST + 1e-5]) for b in (here, there))  # dust is a hair longer or shorter there
     if not nets_of_tracks:
         here, there = (replace(b, segments=[replace(s, net="") for s in b.segments],
-                               pads=[replace(p, net=None) if p.via else p for p in b.pads]) for b in (here, there))
+                               pads=[replace(p, net=None) if p.via or p.copper else p for p in b.pads]) for b in (here, there))
     off = board_off(here, there)
     # each reader cuts a round edge into chords of its own, which leave out a little of its box
     boxes = [_facts(b, custom) for b in (here, there)]
@@ -103,11 +115,11 @@ def over_the_edge(board: Board) -> int:
 
 
 def renamed_tracks(before: Board, after: Board) -> dict[tuple[str, str], int]:
-    """Tracks and vias that KiCad gave another net when it saved the board, as it does where two nets touch:
-    (theirs, new one) -> how many."""
+    """Tracks, vias and areas of copper that KiCad gave another net when it saved the board, as it does where two nets touch
+    and to copper without a net: (theirs, new one) -> how many."""
     spot = lambda p: (round(p[0], 3), round(p[1], 3))  # noqa: E731
     nets = lambda b: [((s.layer, *sorted((spot(s.a), spot(s.b)))), s.net) for s in b.segments] + [  # noqa: E731
-        ((p.layers, spot(p.at)), p.net or "") for p in b.pads if p.via]
+        ((p.layers, spot(p.at)), p.net or "") for p in b.pads if p.via or p.copper]
     was = dict(nets(before))
     return Counter((was[place], net) for place, net in nets(after) if was.get(place, net) != net)
 
@@ -237,16 +249,23 @@ def convert(project: Path, out: Path, *, kicad_cli: str | None = None) -> dict[s
                 if off and (joined := renamed_tracks(written, kicad_board.read_board(file))):
                     off, _ = board_differs(board, made, file, nets_of_tracks=False)
                     report["SHORTED_IN_THE_SOURCE"] = [f"{a} touches {b}: KiCad gives {n} of its tracks and vias the net {b}"
-                                                       for (a, b), n in sorted(joined.items())]
+                                                       for (a, b), n in sorted(joined.items()) if a]
+                    if bare := sum(n for (a, _), n in joined.items() if not a):
+                        changed["copper without a net, which KiCad gives the net of what it touches"] += bare
             if off:
                 raise ValueError("the board read back is not the source's:\n  " + "\n  ".join(off))
             count = lambda level: dict(Counter(v["type"] for v in found["violations"] if v["severity"] == level))  # noqa: E731
             nets = {m for v in found["unconnected_items"] for i in v["items"] for m in re.findall(r"\[(.*?)\]", i["description"])}
-            shorted = {net.replace("{slash}", "/") for pair in joined for net in pair}
+            shorted = {net.replace("{slash}", "/") for pair in joined if all(pair) for net in pair}
             broken = {made.nets.get(n, n).replace("{slash}", "/") for n in open_nets(board)} if nets else set()
+            only = nets - broken - shorted
+            # KiCad 10 does not see that a short arc touches the rectangular pad it ends in: the copper itself settles it
+            whole = only - {n.replace("{slash}", "/") for n in open_nets(kicad_board.read_board(file))} if only else set()
+            if whole:
+                changed[f"nets that KiCad's DRC calls open though their copper is in one piece ({', '.join(sorted(whole))})"] = len(whole)
             report["kicad_check"] = {**{word: count(level) for level, word in SEVERE.items()},
                                      "sheets_and_board": dict(Counter(v["type"] for v in found.get("schematic_parity", []))),
-                                     "open_in_the_source_too": sorted(nets & broken), "OPEN_ONLY_HERE": sorted(nets - broken - shorted)}
+                                     "open_in_the_source_too": sorted(nets & broken), "OPEN_ONLY_HERE": sorted(only - whole)}
             if schematic:
                 report["source_sheets_and_board_differ"] = disagreements(board, schematic)
             known = {frozenset(p) for p in kicad_rules.pairs(made.nets.values())}

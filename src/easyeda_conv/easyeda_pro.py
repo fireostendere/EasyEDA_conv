@@ -595,6 +595,34 @@ def _pad_outline(shape: list[Any] | None, unknown: Counter[str]) -> list[Point] 
     return rounded_rectangle(w, h, min(float(shape[3] or 0) if len(shape) > 3 else 0.0, 100.0) / 100 * min(w, h) / 2)
 
 
+def usual_openings(rules: Rows) -> tuple[list[Any], list[Any]]:
+    """What the default rules leave open of the mask (a gap, about a pad above and below, about a via) and of the stencil."""
+    usual = {row[1]: list(row[4]) + [None] * 5 for row in reversed(rules) if row[1] in ("8", "9") and row[3]}
+    return usual.get("9", [None, 2, 2, None, None]), usual.get("8", [None, 0, 0])
+
+
+def openings(said: list[Any], rule: list[Any], under: bool = False, sides: Iterable[int] = (TOP, BOTTOM)) -> tuple[float | None, ...]:
+    """What a pad's or a via's record leaves open above and below, as mm wider than the land; None where nothing. The rule
+    holds for a record that gives no margin of its own; next to one it gives, the editor takes those it does not for 0."""
+    found = [(said[i] or 0.0) if i < len(said) else 0.0 for i in range(len(rule))] if any(v is not None for v in said) else rule
+    found = [None if v is None or v <= CLOSED or (TOP, BOTTOM)[i % 2] not in sides else v * MIL for i, v in enumerate(found)]
+    return tuple([found[i ^ 1] for i in range(len(found))] if under else found)
+
+
+def bare_layers(said: list[Any]) -> list[int]:
+    """The inner layers on which a pad or a via has no land."""
+    return said[0] if said and isinstance(said[0], list) else []
+
+
+def lands_said(row: list[Any], layers: Iterable[int], under: bool) -> dict[int, list[Any] | None]:
+    """The land of a drilled pad on each copper layer of the board; None where it is no larger than the hole and leaves no copper."""
+    lands = dict.fromkeys(layers, row[10])
+    for first, last, land in ((s["startLayer"], s["endLayer"], s["pad"]) for s in row[11] or () if isinstance(s, dict)):
+        none = max(land.get("width") or math.inf, land.get("height") or math.inf) <= max(row[9][1], row[9][2]) + 1e-3
+        lands.update(dict.fromkeys([i for i in lands if first <= (FLIP.get(i, i) if under else i) <= last], None if none else _shape_of(land)))
+    return lands | dict.fromkeys(i for i in bare_layers(row[22:]) if i in lands)
+
+
 def _attrs(rows: Rows) -> dict[str, dict[str, Any]]:
     """Attribute rows of a board by their owner: {component id: {key: value}}."""
     found: dict[str, dict[str, Any]] = {}
@@ -683,19 +711,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
     bare: list[tuple[str, Point, float | None, float | None]] = []  # holes without copper: how much wider the mask opens above and below
     drawings = [f for kind in ("LINE", "ARC", "POLY", "FILL") for row in by_kind.get(kind, []) for f in _figure(row)]
 
-    usual = {row[1]: list(row[4]) + [None] * 5 for row in reversed(by_kind.get("RULE", [])) if row[1] in ("8", "9") and row[3]}
-    solder, paste = usual.get("9", [None, 2, 2, None, None]), usual.get("8", [None, 0, 0])
-
-    def openings(said: list[Any], rule: list[Any], under: bool = False, sides: Iterable[int] = (TOP, BOTTOM)) -> tuple[float | None, ...]:
-        """What a pad's or a via's record leaves open above and below, as mm wider than the land; None where nothing. The rule
-        holds for a record that gives no margin of its own; next to one it gives, the editor takes those it does not for 0."""
-        found = [(said[i] or 0.0) if i < len(said) else 0.0 for i in range(len(rule))] if any(v is not None for v in said) else rule
-        found = [None if v is None or v <= CLOSED or (TOP, BOTTOM)[i % 2] not in sides else v * MIL for i, v in enumerate(found)]
-        return tuple([found[i ^ 1] for i in range(len(found))] if under else found)
-
-    def hidden(said: list[Any]) -> dict[int, None]:
-        """The inner layers on which a pad or a via has no land."""
-        return dict.fromkeys(index[i] for i in said[0] if i in index) if said and isinstance(said[0], list) else {}
+    solder, paste = usual_openings(by_kind.get("RULE", []))
 
     def add_pad(row: list[Any], owner: str, number: str, net: str | None, place: Any, turn: float,
                 under: bool) -> None:
@@ -728,18 +744,12 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
                 less = (min(wide) - size) / 2  # the mask opens about the land, which may be smaller than the hole
                 bare.append((owner, at_mm, *(None if o is None else o + less for o in openings(row[17:21], solder[1:3], under))))
                 return  # not plated and no land around it: a hole without copper
-        on, lands = copper(layer), dict[int, Shape | None](dict.fromkeys(layers, shape))
-        if on is None and size:  # a land no larger than its hole leaves no copper on the layers it is for
-            for first, last, land in ((s["startLayer"], s["endLayer"], s["pad"]) for s in row[11] if isinstance(s, dict)):
-                none = max(land.get("width") or math.inf, land.get("height") or math.inf) <= max(hole[1], hole[2]) + 1e-3
-                lands.update(dict.fromkeys([i for ident, i in index.items() if first <= (FLIP.get(ident, ident) if under else ident) <= last],
-                                           None if none else land_of(_shape_of(land))))
-            lands.update(hidden(row[22:]))
+        on = copper(layer)
         opened = openings(row[17:21], [*solder[1:3], *([] if size else paste[1:3])], under, (row[4],) if row[4] in (TOP, BOTTOM) else (TOP, BOTTOM))
         pads.append(Pad(owner, number, net, on, shape, at_mm, size, angle=turn + (-own if under else own),
                         openings=(*opened, None, None)[:4]))  # the stencil never opens over a hole
         if on is None and size:
-            pads[-1] = pads[-1].with_lands(lands)
+            pads[-1] = pads[-1].with_lands({index[i]: land and (shape if land is row[10] else land_of(land)) for i, land in lands_said(row, index, under).items()})
 
     def device_of(mine: dict[str, Any]) -> dict[str, str]:
         return project.devices.get(str(mine.get("Device") or ""), {})
@@ -817,7 +827,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
         hole, size = row[7] * MIL, row[8] * MIL
         on = spans.get(row[4])
         pads.append(Pad("via", "", row[3] or None, on, Shape((at,), size / 2), at, hole, via=True, openings=(*openings([] if None in row[10:12] else row[10:12], solder[3:5], sides=[
-            side for side in (TOP, BOTTOM) if on is None or index[side] in on]), None, None), lands=hidden(row[12:])))
+            side for side in (TOP, BOTTOM) if on is None or index[side] in on]), None, None), lands={index[i]: None for i in bare_layers(row[12:]) if i in index}))
         holes.append((at, hole, "via"))
 
     segments: list[Segment] = []

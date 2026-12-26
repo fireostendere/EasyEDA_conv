@@ -29,13 +29,17 @@ from .easyeda_pro import (
     _attrs,
     _pad_outline,
     _path,
+    bare_layers,
     board_rows,
     copper_layers,
+    lands_said,
+    openings,
     paths_of,
     runs_of,
+    usual_openings,
 )
 from .figures import middle
-from .geom import Point, Shape, box_of, distance, keyholed, point_in_polygon, point_segment_distance, polygon_area, transform
+from .geom import Point, Shape, box_of, distance, keyholed, point_in_polygon, point_segment_distance, polygon_area, seamed, signed_area, stroke, transform
 
 LAYERS = {3: "F.SilkS", 4: "B.SilkS", 5: "F.Mask", 6: "B.Mask", 7: "F.Paste", 8: "B.Paste", 9: "F.Fab", 10: "B.Fab", OUTLINE: "Edge.Cuts",
           13: "Dwgs.User", 14: "Eco2.User", 48: "F.Fab", 49: "F.Fab", 50: "User.1", 51: "User.2",
@@ -200,6 +204,7 @@ class Written:
         self.index, self.copper_names = copper_layers(self.by_kind["LAYER"])
         self.copper = {layer: "F.Cu" if layer == TOP else "B.Cu" if layer == BOTTOM else f"In{i}.Cu" for layer, i in self.index.items()}
         self.rules = Rules.of(project, key, self.rows)
+        self.margin = number(self.rules.get("SOLDER").get("pad"), 2.0) * MIL  # of the mask about pads and vias
         self.attrs = _attrs(self.rows)
         self.refs = {str(r[1]): str(self.attrs.get(r[1], {}).get("Designator") or "") for r in self.by_kind["COMPONENT"]}
         self.on_sheets = on_sheets
@@ -208,6 +213,7 @@ class Written:
         self.numbers = {"": 0}
         self.extra_pads: list[tuple[str, str, str, Point, float, float]] = []  # vias of footprints: ref, number, net, spot, hole, size
         self.homes: list[str | None] = []  # for each area or line of copper in the footprints, the pad it is a part of
+        self.unplated: set[tuple[object, str]] = set()  # pads without plating: the part's id and their number
         self.board_refs: set[str] = set()  # footprints this makes for pads and holes of the board itself
         self.library: dict[str, str] = {}
         self.frame()
@@ -300,9 +306,10 @@ class Written:
                 elif len(flat(raw)) > 2:
                     found.append(f"{head} {self.pts(raw, place)} {style}{net} {end(i)}")
                 return
-            for ring, holes in islands([flat(p) for p in paths]):
-                points = keyholed(ring, holes) if holes else ring
-                found.append(f"{head} (pts {' '.join(xy('xy', place(p)) for p in points)}) {style}{net} {end((i, len(found)))}")
+            rings = [r for r in map(flat, paths) if len(r) > 2]
+            if rings:  # EasyEDA cuts out what goes round the other way than the outline; one that goes round with it stays filled
+                points = seamed(rings[0], [r for r in rings[1:] if (signed_area(r) > 0) != (signed_area(rings[0]) > 0)])
+                found.append(f"{head} (pts {' '.join(xy('xy', place(p)) for p in points)}) {style}{net} {end(i)}")
 
         def lines(raw: list[Any], width: float) -> None:
             pen = f"(stroke (width {num(max(width * MIL, 0.0) or 0.1)}) (type solid))"
@@ -378,38 +385,51 @@ class Written:
         side, own = -1.0 if under else 1.0, number(row[8])
         layer = FLIP.get(row[4], row[4]) if under else row[4]
         shape, hole = row[10] or ["?"], row[9]
-        kind, name = str(shape[0]), str(row[5] or "")
+        name, stack = str(row[5] or ""), ""
         local = lambda p: ((p[0] - origin[0]) * MIL, -side * (p[1] - origin[1]) * MIL)  # noqa: E731
         drill = [number(hole[1]), number(hole[2])] if hole else [0.0, 0.0]
         shift = (number(row[12]), number(row[13])) if min(drill) and len(row) > 13 else (0.0, 0.0)
         at = transform(shift, at=(row[6], row[7]), angle=math.radians(own))
-        angle, extra, size = turn + side * own, "", ""
-        if kind == "POLY" or kind in ("ELLIPSE", "ROUND") and abs(shape[1] - shape[2]) > 1e-6:
-            if kind == "POLY":
-                raw, ring = shape[1], flat(shape[1])
-            else:  # an oval of unequal sides, turned about its own centre
-                ring = [transform(p, at=(row[6], row[7]), angle=math.radians(own)) for p in _pad_outline(shape, Counter())]  # type: ignore[union-attr]
-                raw = [c for p in ring for c in p]
+        lands = lands_said(row, self.copper, under) if min(drill) and layer == MULTI else {TOP: shape}
+        unequal = lambda s: s[0] in ("ELLIPSE", "ROUND") and abs(s[1] - s[2]) > 1e-6  # noqa: E731
+        drawn = any(s and (s[0] == "POLY" or unequal(s)) for s in lands.values())  # one angle holds for all: then every land is drawn
+
+        def as_drawn(s: list[Any]) -> tuple[list[Any], list[Point]]:
+            if s[0] == "POLY":
+                return s[1], flat(s[1])
+            if s[0] == "RECT" or unequal(s):
+                found = _pad_outline(s, Counter())
+            else:  # a round end of so many chords is within a thousandth of its size
+                p, q, r = _pad_outline(s, Counter())  # type: ignore[misc]
+                found = stroke(p, q, r)
+            ring = [transform(p, at=(row[6], row[7]), angle=math.radians(own)) for p in found]  # type: ignore[union-attr]
+            return [c for p in ring for c in p], ring
+
+        def said(s: list[Any] | None) -> tuple[str, str, str]:
+            """A land as KiCad says it: the word, the size and what more there is to say; one no larger than the hole is none."""
+            if s is None:
+                return "circle", f"{num(min(drill) * MIL)} {num(min(drill) * MIL)}", ""
+            if s[0] not in ("POLY", "RECT", "OVAL", "ELLIPSE", "ROUND"):
+                raise ValueError(f"{ref}.{name}: a pad of the shape {s[0]}, which this does not know")
+            if drawn:
+                raw, ring = as_drawn(s)
+                size = num(max(2 * _room(at, ring) * MIL * 0.98, 0.01))
+                points = self.pts(raw, lambda p: (local(p)[0] - local(at)[0], local(p)[1] - local(at)[1]))
+                return "custom", f"{size} {size}", f" (options (clearance outline) (anchor circle)) (primitives (gr_poly {points} (width 0) (fill yes)))"
+            w, h = float(s[1]), float(s[2])
+            ratio = min(number(s[3] if len(s) > 3 else 0), 100.0) / 200 if s[0] == "RECT" else 0.0
+            return (("roundrect" if ratio else "rect") if s[0] == "RECT" else "circle" if abs(w - h) < 1e-6 else "oval",
+                    f"{num(w * MIL)} {num(h * MIL)}", f" (roundrect_rratio {num(ratio)})" if ratio else "")
+
+        angle = turn if drawn else turn + side * own
+        if drawn:
+            ring = as_drawn(shape)[1]
             if len(ring) < 3:
                 raise ValueError(f"{ref}.{name}: a drawn pad without an area")
-            room = _room(at, ring)
-            if room < 0.4 and not min(drill):  # KiCad's pad holds on to a point of its own copper
+            if _room(at, ring) < 0.4 and not min(drill):  # KiCad's pad holds on to a point of its own copper
                 at = _roomiest(ring, at)
-                room = _room(at, ring)
-            here, angle, word = local(at), turn, "custom"
-            size = num(max(2 * room * MIL * 0.98, 0.01))
-            size = f"{size} {size}"
-            points = self.pts(raw, lambda p: (local(p)[0] - here[0], local(p)[1] - here[1]))
-            extra = f" (options (clearance outline) (anchor circle)) (primitives (gr_poly {points} (width 0) (fill yes)))"
-        elif kind in ("RECT", "OVAL", "ELLIPSE", "ROUND"):
-            w, h = float(shape[1]), float(shape[2])
-            ratio = min(number(shape[3] if len(shape) > 3 else 0), 100.0) / 200 if kind == "RECT" else 0.0
-            word = ("roundrect" if ratio else "rect") if kind == "RECT" else "circle" if abs(w - h) < 1e-6 else "oval"
-            size = f"{num(w * MIL)} {num(h * MIL)}"
-            extra = f" (roundrect_rratio {num(ratio)})" if ratio else ""
-        else:
-            raise ValueError(f"{ref}.{name}: a pad of the shape {kind}, which this does not know")
-        if row[11]:
+        word, size, extra = said(lands[TOP])
+        if row[11] and not any(isinstance(s, dict) for s in row[11]):
             self.lost["pads whose shape differs from layer to layer: the shape of the first layer stands on all"] += 1
         plated = len(row) <= 15 or bool(row[15]) or bool(net)
         openings = [None if len(row) <= 17 + i else row[17 + i] for i in range(4)]  # mask above and below, paste above and below
@@ -419,9 +439,16 @@ class Written:
         bore = ""
         if min(drill):
             long = drill[::-1] if len(row) > 14 and round(number(row[14]) / 90) % 2 else drill
-            off = f" (offset {num(-shift[0] * MIL)} {num(side * shift[1] * MIL)})" if any(shift) else ""
+            off = f" (offset {num(-shift[0] * MIL)} {num(side * shift[1] * MIL)})" if any(shift) and not drawn else ""
             bore = f" (drill {num(long[0] * MIL)}{off})" if abs(long[0] - long[1]) < 1e-6 else f" (drill oval {num(long[0] * MIL)} {num(long[1] * MIL)}{off})"
+            if any(s != lands[TOP] for s in lands.values()):  # KiCad's pad says the land above; one that is another is enough to say them all
+                one = lambda n, word, size, more="": f"(layer {quoted(n)} (shape {word}) (size {size}){off if more or size != '0 0' else ''}{more})"  # noqa: E731
+                stack = " ".join(one(self.copper[i], *(said(s) if s else ("circle", "0 0"))) for i, s in lands.items() if i != TOP)
+                stack = f" (padstack (mode custom) {stack})"
             sort = "thru_hole" if plated else "np_thru_hole"
+            if not plated:
+                self.unplated.add((key, name))
+                name = ""
             layers = ["*.Cu", *(["*.Mask"] if not any(shut[:2]) else [n for n, s in (("F.Mask", shut[0]), ("B.Mask", shut[1])) if not s])]
         else:
             sort = "smd"
@@ -434,12 +461,12 @@ class Written:
         for word_, pair, common in (("solder_mask_margin", (0, 1), usual[0]), ("solder_paste_margin", (2, 3), usual[1])):
             values = [openings[i] for i in pair if openings[i] is not None and not shut[i]]
             if values and given and abs(max(values) - common) > 1e-4:
-                margins += f" ({word_} {num(max(values) * MIL)})"
+                margins += f" ({word_} {num(max(values) * MIL or 1e-6)})"  # KiCad takes 0 in a file of its release 8 for none given
         here = local(at)
         return (f"(pad {quoted(name)} {sort} {word} (at {num(here[0])} {num(here[1])} {num(angle % 360)}) (size {size}){bore} "
                 f"(layers {' '.join(quoted(n) for n in layers)}){extra if word == 'roundrect' else ''}"
                 f"{f' {self.net(net)[:-1]} {quoted(net)})' if net and sort != 'np_thru_hole' else ''}{margins}"
-                f"{extra if word == 'custom' else ''} (uuid {quoted(self.uid((key, 'pad', row[1])))}))")
+                f"{extra if word == 'custom' else ''}{stack} (uuid {quoted(self.uid((key, 'pad', row[1])))}))")
 
     def copper_of_pad(self, row: list[Any], home: str, origin: Point, turn: float, under: bool, net: str, key: object) -> str:
         """Copper drawn in a footprint on one of its pads: one more pad of that number, or KiCad sees a short circuit."""
@@ -709,15 +736,27 @@ class Written:
                             f"(width {num((row[10] if row[0] == 'ARC' else row[9]) * MIL)}) (layer \"{self.copper[row[4]]}\") "
                             f"{self.net(self.nets.get(row[3], '') if row[3] else '')} (uuid {quoted(self.uid(row[1]))}))")
         reached = {(net, round(x), round(y)) for r in self.by_kind["LINE"] + self.by_kind["ARC"] for net in [r[3]] for x, y in (r[5:7], r[7:9])}
+        usual = usual_openings(self.by_kind["RULE"])[0][3:5]
         for row in self.by_kind["VIA"]:
             ends = spans.get(row[4])
             pair = [self.copper.get(e, "") for e in ends] if ends else ["F.Cu", "B.Cu"]
             blind = " blind" if ends and set(ends) != {TOP, BOTTOM} else ""
             x, y = self.spot((row[5], row[6]))
+            wide = openings([] if None in row[10:12] else row[10:12], usual, sides=[s for s in (TOP, BOTTOM) if not ends or s in ends])
+            shut = [v is None or abs(v - self.margin) > 1e-3 for v in wide]  # a via of KiCad's has the margin of the board and none of its own
+            more = f"(tenting (front {'yes' if shut[0] else 'no'}) (back {'yes' if shut[1] else 'no'})) " if not all(shut) else ""
+            for i, v in enumerate(wide):
+                if v is not None and shut[i] and row[8] * MIL / 2 + v > 0:
+                    self.changed["openings of the mask over vias, drawn: their margin is not the board's, and KiCad's vias have none of their own"] += 1
+                    body.append(f"(gr_circle (center {num(x)} {num(y)}) (end {num(x + row[8] * MIL / 2 + v)} {num(y)}) (stroke (width 0) (type solid)) (fill solid) "
+                                f"(layer \"{'FB'[i]}.Mask\") (uuid {quoted(self.uid((row[1], i)))}))")
+            inside = [i for i in self.copper if self.index[ends[0]] < self.index[i] <= self.index[ends[1]]] if ends and pair[0] and pair[1] else [i for i in self.copper if i != TOP]
+            if bare := {i for i in bare_layers(row[12:]) if i in inside}:
+                more += "(padstack (mode custom) " + " ".join(f"(layer {quoted(self.copper[i])} (size {0 if i in bare else num(row[8] * MIL)}))" for i in inside) + ") "
             body.append(f"(via{blind} (at {num(x)} {num(y)}) (size {num(row[8] * MIL)}) (drill {num(row[7] * MIL)}) "
                         f"(layers {' '.join(quoted(n) for n in pair)}) "
                         # without this KiCad gives a via that no track reaches the net of what it touches
-                        f"{'' if (row[3], round(row[5]), round(row[6])) in reached else '(free yes) '}{self.net(self.nets.get(row[3], '') if row[3] else '')} (uuid {quoted(self.uid(row[1]))}))")
+                        f"{more}{'' if (row[3], round(row[5]), round(row[6])) in reached else '(free yes) '}{self.net(self.nets.get(row[3], '') if row[3] else '')} (uuid {quoted(self.uid(row[1]))}))")
         for row in self.by_kind["TEARDROP"]:
             body += self.figures(["FILL", row[1], 0, row[2], row[3], 0, 0, [row[4]]], self.spot, "gr", False, 0.0, "board")
         if self.by_kind["TEARDROP"]:
@@ -733,9 +772,9 @@ class Written:
         copper = [f'({0 if n == "F.Cu" else 31 if n == "B.Cu" else self.index[k]} "{n}" signal' +
                   (f" {quoted(self.titles[k])})" if k not in (TOP, BOTTOM) else ")") for k, n in used_layers]
         thick, stack = self.stackup()
-        solder, paste = number(self.rules.get("SOLDER").get("pad"), 2.0) * MIL, number(self.rules.get("PASTE").get("pad")) * MIL
+        paste = number(self.rules.get("PASTE").get("pad")) * MIL
         size = f'"{self.paper[0]}"' + (f" {num(self.paper[1][0])} {num(self.paper[1][1])}" if self.paper[0] == "User" else "")
-        setup = f"(setup {stack}(pad_to_mask_clearance {num(solder)}) (pad_to_paste_clearance {num(paste)}) " \
+        setup = f"(setup {stack}(pad_to_mask_clearance {num(self.margin)}) (pad_to_paste_clearance {num(paste)}) " \
                 f"(allow_soldermask_bridges_in_footprints yes) {xy('aux_axis_origin', self.origin)} {xy('grid_origin', self.origin)})"
         return "\n ".join([
             f'(kicad_pcb (version 20240108) (generator "easyconv") (generator_version "1.0") (general (thickness {num(thick)})) (paper {size})',

@@ -162,6 +162,15 @@ def lands_left_out(pad: list[Any], copper: list[str]) -> dict[str, float]:
     return {name: size for name, size in sizes.items() if size > drill[0]} if min(sizes.values()) <= drill[0] else {}
 
 
+def settled(p: Pad, layers: int) -> Pad:
+    """A drilled pad with lands of its own by layer, without those that have no size or go with the hole."""
+    def seen(land: Shape | None) -> Shape | None:
+        across = (land.box[2] - land.box[0], land.box[3] - land.box[1]) if land else (0.0, 0.0)
+        return land if min(across) > 1e-4 and max(across) > p.hole + 1e-4 else None
+
+    return p.with_lands({i: seen(p.land_on(i)) for i in range(layers)}) if p.hole and p.lands and p.part else p
+
+
 def _tented(node: list[Any], usual: tuple[bool, ...]) -> tuple[bool, ...]:
     """Whether the mask covers vias above and below; `usual` where the record does not say."""
     said = _one(node, "tenting")
@@ -477,12 +486,7 @@ def read_board(path: Path) -> Board:
                         used |= every & shared
             pad.lands.update(dict.fromkeys(sides - used))
 
-    def seen(land: Shape | None, bore: float) -> Shape | None:
-        """A land without size is none, and so is one that goes with the hole."""
-        across = (land.box[2] - land.box[0], land.box[3] - land.box[1]) if land else (0.0, 0.0)
-        return land if min(across) > 1e-4 and max(across) > bore + 1e-4 else None
-
-    pads = [p.with_lands({i: seen(p.land_on(i), p.hole) for i in range(len(copper))}) if p.hole and p.lands and p.part else p for p in pads]
+    pads = [settled(p, len(copper)) for p in pads]
 
     rings = sorted(_rings(edges), key=lambda r: abs(polygon_area(r)))
     outline = tuple(rings.pop()) if rings else ()
