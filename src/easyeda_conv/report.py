@@ -67,6 +67,8 @@ def page(report: dict[str, Any]) -> str:
         parts += [f"<p class='verdict bad'>有 {len(differs)} 类对象与源工程不一致 / Objects that differ from the source's:</p>", _list(differs)]
     if not off and not differs:
         parts.append("<p class='verdict good'>读回的工程与源工程一致 / The project read back is the source's</p>")
+    if at := report.get("whole_board_off_mm"):
+        parts.append(f"<p>整块 PCB 在图纸上平移了 {at[0]}, {at[1]} mm，不影响生产；已对齐后再比对。 / The whole board lies {at[0]}, {at[1]} mm elsewhere on its sheet, which no factory sees: compared after moving it back.</p>")
     parts += ["<h2>逐项对比 <small>Objects of the source that were compared: nets, places, sizes</small></h2><table>",
               *(_row((html.escape(word(what)), n)) for what, n in report["compared"].items()), "</table>"]
     if layers:
@@ -105,6 +107,8 @@ def lines(report: dict[str, Any]) -> list[str]:
     found = [f"written   {report['written']}" if "written" in report else f"checked   {report['checked']}",
              "compared  " + ", ".join(f"{n} {what}" for what, n in report["compared"].items()) + (": all equal" if not differs else ""),
              *(f"DIFFERS   {line}" for line in differs)]
+    if at := report.get("whole_board_off_mm"):
+        found.append(f"          the whole board lies {at[0]}, {at[1]} mm elsewhere on its sheet: compared after moving it back")
     if layers and not off:
         found.append(f"Gerber    {len(layers)} of {len(layers)} layers agree within {max(layer.off.within or 0 for layer in layers)} mm")
     found += [f"Gerber    {x.name} DIFFERS: {x.off.more.area:.3f} mm² more, {x.off.less.area:.3f} mm² less, beyond {TOLERANCE} mm" for x in off]

@@ -562,6 +562,8 @@ def read(path: Path) -> Job:
             planes.append(name)
         layers.append(Layer(name, kind, (said.get("START_NAME", "").lower(), said.get("END_NAME", "").lower()),
                             list(r.features(r.text(folder + "features") or "")), _blocks(r.text(folder + "tools") or "", "TOOLS")))
+    if not any(layer.kind in COPPER for layer in layers):
+        raise ValueError(f"{path.name} has no copper layers: whoever exported it left them out")
     profile = r.text(home + "profile") or ""
     outline = r.rings([line for line in profile.split("\n") if line[:1] == "O"], _unit(profile, r.usual))
     thick = next((float(m[1]) * _unit(said, r.usual) for name in (home + "attrlist", "misc/attrlist") if (said := r.text(name))

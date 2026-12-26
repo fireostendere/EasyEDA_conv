@@ -668,7 +668,7 @@ def read_board(path: Path, *, name: str | None = None) -> Board:
         return None if layer == MULTI else frozenset({index[layer]}) if layer in index else frozenset()
 
     unknown: Counter[str] = Counter()
-    stats: dict[str, Any] = {}
+    stats: dict[str, Any] = {"origin": next(((r[1] * MIL, r[2] * MIL) for r in by_kind.get("CANVAS", []) if r[1] is not None), (0.0, 0.0))}
     pads: list[Pad] = []
     holes: list[tuple[Point, float, str]] = []
     texts: list[BoardText] = []

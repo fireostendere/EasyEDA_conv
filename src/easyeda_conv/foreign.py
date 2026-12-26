@@ -6,6 +6,7 @@ Then `kicad_easyeda` converts it, reads it back and compares."""
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import shutil
@@ -145,6 +146,10 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
             changed += ruled(project, own)
         for p in (project, *work.glob("*.kicad_sch")):
             shutil.copyfile(p, twin / p.name)
+    if names := unnumbered(files.paths):
+        for p in (board, *work.glob("*.kicad_sch"), *twin.glob("*.kicad_sch")):
+            if p.is_file():
+                p.write_text(own_names(p.read_text(encoding="utf-8"), names), encoding="utf-8")
     if not board.is_file():
         board.write_text(EMPTY, encoding="utf-8")
         changed["the sheets alone: no board is given, the one in the project is empty"] = 1
@@ -156,6 +161,18 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
     if not joined.is_file():
         changed["the board alone: no sheets are given, the project has no schematic"] = 1
     return Brought(board, joined if joined.is_file() else None, dict(changed))
+
+
+def unnumbered(paths: Iterable[Path]) -> dict[str, str]:
+    """What KiCad calls the parts of Eagle whose names have no number at the end -> their own names: it adds a 0."""
+    own = {json.dumps(html.unescape(name), ensure_ascii=False)[1:-1] for p in paths if p.suffix.lower() in (".brd", ".sch")
+           for name in re.findall(r'<(?:element|part) name="([^"]+)"', p.read_text(encoding="utf-8", errors="replace"))}
+    return {f"{name}0": name for name in own if not name[-1].isdigit() and f"{name}0" not in own}
+
+
+def own_names(text: str, names: dict[str, str]) -> str:
+    """A board or a sheet whose parts are called as in the source."""
+    return re.sub(rf'(\((?:property "Reference"|reference)\s+){QUOTED}', lambda m: f'{m[1]}"{names.get(m[2], m[2])}"', text)
 
 
 def ruled(project: Path, own: altium.Clearances | None) -> Counter[str]:

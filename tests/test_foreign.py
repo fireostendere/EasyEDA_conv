@@ -42,6 +42,15 @@ def test_a_part_is_called_as_on_the_sheets_and_keeps_its_text(tmp_path):
     assert foreign.designated(BOARD % ident, {ident: "USB"})[1] == 0
 
 
+def test_a_part_of_eagle_without_a_number_keeps_its_name(tmp_path):
+    (tmp_path / "a.brd").write_text('<element name="BATT+" x="1"/><element name="R" x="1"/><element name="R0" x="1"/><element name="C1" x="1"/>')
+    (tmp_path / "a.sch").write_text('<part name="A&amp;B" library="x"/>')
+    names = foreign.unnumbered([tmp_path / "a.brd", tmp_path / "a.sch"])
+    assert names == {"BATT+0": "BATT+", "A&B0": "A&B"}  # R0 is a part of its own
+    assert foreign.own_names('(property "Reference" "BATT+0" (at 0 0)) (reference "BATT+0") (property "Value" "BATT+0") (reference "C10")', names) == \
+        '(property "Reference" "BATT+" (at 0 0)) (reference "BATT+") (property "Value" "BATT+0") (reference "C10")'
+
+
 def test_altium_s_clearances_by_kind_of_copper():
     rule = lambda priority, gap, one="All", two="All", **more: {  # noqa: E731
         "RULEKIND": "Clearance", "NAME": f"rule {priority}", "PRIORITY": str(priority), "GAP": f"{gap}mil", "SCOPE1EXPRESSION": one, "SCOPE2EXPRESSION": two, **more}

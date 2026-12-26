@@ -124,19 +124,20 @@ class _Writer:
         """One pad: its lands by KiCad's names of the layers, and the hole through them; and the openings that it cannot say itself."""
         first = next(iter(sorted(lands, key=self.names.index)), None)
         usual = lands[first] if first else None
+        front = usual if not hole or first == "F.Cu" else None  # what the pad says of itself is its land there
         at, angle, bore, extra = hole.at if hole else usual.at if usual else at_part, usual.angle if usual else hole.turn if hole else 0.0, "", ""
         if hole:
             along = (hole.turn - angle) % 180
             if hole.size[0] - hole.size[1] > 1e-6 and min(along, abs(along - 90), 180 - along) > 0.01:
                 angle, along = hole.turn, 0.0  # the slot leads, a land across it is drawn
             w, h = hole.size[::-1] if abs(along - 90) <= 0.01 else hole.size
-            shift = self.shift(usual, at, angle)
+            shift = self.shift(front, at, angle)
             bore = f" (drill {num(w) if abs(w - h) < 1e-6 else f'oval {num(w)} {num(h)}'}{shift})"
         elif usual and usual.symbol and not usual.symbol.kind and not usual.covers.contains(shapely.Point(at)):
             at = max(_polygons(usual.covers), key=lambda p: p.area).representative_point().coords[0]
-        kind, size, more = self.shape(usual, at, angle) if usual else ("circle", f"(size {num(hole.size[1] if hole else 0.01)} {num(hole.size[1] if hole else 0.01)})", "")
-        if usual and hole and kind == "custom":
-            bore = bore.replace(self.shift(usual, at, angle), "")
+        kind, size, more = self.shape(front, at, angle) if front else ("circle", f"(size {num(hole.size[1] if hole else 0.01)} {num(hole.size[1] if hole else 0.01)})", "")
+        if front and hole and kind == "custom":
+            bore = bore.replace(self.shift(front, at, angle), "")
         layers, words = ["*.Cu"] if hole else [first or "F.Cu"], ""
         for what, word in (("Mask", "solder_mask_margin"), ("Paste", "solder_paste_margin")):
             found = {end[0]: got for end in ("F.Cu", "B.Cu") if end in lands and (got := self.opening(f"{end[0]}.{what}", lands[end]))}
@@ -150,7 +151,7 @@ class _Writer:
                 words = words.replace(f" ({word} {num(margin)})", "") + f" ({word} {num(margin)})"
         if hole and usual:
             others = [n for n in self.names if n != "F.Cu"]
-            if any(n not in lands or lands[n] is not usual and lands[n].covers.symmetric_difference(usual.covers).area > 1e-4 for n in others):
+            if not front or any(n not in lands or lands[n] is not usual and lands[n].covers.symmetric_difference(usual.covers).area > 1e-4 for n in others):
                 stack = []  # one land that is another is enough to say them all: KiCad gives none to a layer that is not here
                 for layer in others:
                     a, b, c = self.shape(lands[layer], at, angle) if layer in lands else ("circle", "(size 0 0)", "")

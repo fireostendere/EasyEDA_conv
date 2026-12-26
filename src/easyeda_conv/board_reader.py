@@ -352,6 +352,21 @@ class Board:
         return self.layers[-1] if layer_name.startswith("Bottom") else self.layers[0]
 
 
+def moved(board: Board, dx: float, dy: float) -> Board:
+    """The same board, lying elsewhere."""
+    to = lambda p: (p[0] + dx, p[1] + dy)  # noqa: E731
+    shape = lambda s: replace(s, points=tuple(map(to, s.points)))  # noqa: E731
+    return replace(
+        board, outline=tuple(map(to, board.outline)),
+        pads=[replace(p, shape=shape(p.shape), at=to(p.at), lands={i: land and shape(land) for i, land in p.lands.items()}) for p in board.pads],
+        segments=[replace(s, a=to(s.a), b=to(s.b)) for s in board.segments], pours=[replace(p, outline=tuple(map(to, p.outline))) for p in board.pours],
+        holes=[(to(at), size, owner) for at, size, owner in board.holes], keepouts=[(on, shape(area)) for on, area in board.keepouts],
+        stats={**board.stats, "cutouts": [[to(p) for p in ring] for ring in board.stats["cutouts"]],
+               "footprint_copper": [(owner, layer, shape(s)) for owner, layer, s in board.stats["footprint_copper"]],
+               "figures": [replace(f, runs=tuple((to(a), to(b), turn) for a, b, turn in f.runs)) for f in board.stats["figures"]],
+               "bare": [(owner, to(at), *margins) for owner, at, *margins in board.stats["bare"]]})
+
+
 def _pad_shape(
     style: ET.Element | None, unknown: Counter[str]
 ) -> list[Point] | tuple[Point, Point, float]:

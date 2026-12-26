@@ -171,8 +171,22 @@ def test_what_altium_lists_and_draws_beside_the_board(tmp_path):
     assert job.odd[said] == 3 and all(f.covers.is_empty for f in job.layers[0].features)  # on the silkscreen too, the mark is no copper either
 
 
+def test_a_land_that_only_the_bottom_has(tmp_path):
+    """What KiCad's pad says of itself is its land on the top: without one there it is no larger than the hole."""
+    top = JOB["steps/pcb/layers/top/features"].replace("P 14 7 4 P 0 0\n", "")
+    job = odb.read(zipped(tmp_path / "job.zip", JOB | {"steps/pcb/layers/top/features": top, "steps/pcb/eda/data": JOB["steps/pcb/eda/data"].replace("FID C 1 5\n", ""),
+        "matrix/matrix": MATRIX + "LAYER {\n ROW=9\n CONTEXT=BOARD\n TYPE=SOLDER_PASTE\n NAME=SPB\n POLARITY=POSITIVE\n}\n",
+        "steps/pcb/layers/spb/features": "UNITS=MM\n$0 r1500\nP 14 7 0 P 0 0\n"}))
+    odb_kicad.write(job, tmp_path / "b.kicad_pcb")
+    board = read_board(tmp_path / "b.kicad_pcb")
+    pad, = (p for p in board.pads if p.owner == "J1")
+    assert pad.layers == {1} and land_of(pad.land_on(1)).area == pytest.approx(math.pi * 0.75 ** 2, rel=0.01)
+    stencil, = (f for f in board.stats["figures"] if f.layer == "B.Paste")
+    assert stencil.whole_circle == pytest.approx((14, 7, 0.75))
+
+
 def test_what_cannot_be_read_is_said(tmp_path):
-    for change, says in (({"steps/pcb/eda/data": None}, "drawing for the factory"), ({"matrix/matrix": MATRIX.replace("SIGNAL\n NAME=BOT\n POLARITY=POSITIVE", "SIGNAL\n NAME=BOT\n POLARITY=NEGATIVE"), "steps/pcb/profile": None}, "drawn in the negative, and the job has no outline"),
+    for change, says in (({"matrix/matrix": MATRIX.replace("SIGNAL", "DOCUMENT")}, "has no copper layers"), ({"steps/pcb/eda/data": None}, "drawing for the factory"), ({"matrix/matrix": MATRIX.replace("SIGNAL\n NAME=BOT\n POLARITY=POSITIVE", "SIGNAL\n NAME=BOT\n POLARITY=NEGATIVE"), "steps/pcb/profile": None}, "drawn in the negative, and the job has no outline"),
                          ({"symbols/own/features": None}, "the symbol own is not in the job")):
         files = {k: v for k, v in {**JOB, **change}.items() if v is not None}
         with pytest.raises(ValueError, match=says):

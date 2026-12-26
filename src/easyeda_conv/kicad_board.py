@@ -405,7 +405,16 @@ def read_board(path: Path) -> Board:
                 continue
             if bore and layers is not None and len(layers & {0, len(copper) - 1}) != 1:  # else a hole with a land on one side of the board
                 layers = None
-            wider = openings(pad, node, land, at_pad, (refdes, at), layers, bore)
+            seen, names = pad, [str(n) for n in _one(pad, "layers")]
+            below = next((v for v in _all(_one_list(pad, "padstack"), "layer") if v[1] == "B.Cu"), None) if bore else None
+            if below and {"B.Paste", "*.Paste"} & {*names}:  # the stencil below is as wide as the land there
+                rest = [v for v in pad[4:] if v[0] in ("solder_paste_margin", "solder_paste_margin_ratio")]
+                own_ = [*pad[:3], *_one(below, "shape"), *below[2:], *rest, ["layers", "B.Paste"]]
+                off = _one(below, "offset") or [0.0, 0.0]
+                openings(own_, node, _land(own_, what, holed)[0], lambda p, at_pad=at_pad, off=off: at_pad(p, shift=off), (refdes, at), None, bore)
+                left = [n.replace("*.Paste", "F.Paste") for n in names if n != "B.Paste"]
+                seen = [*pad[:4], *(v for v in pad[4:] if v[0] != "layers"), ["layers", *left]]
+            wider = openings(seen, node, land, at_pad, (refdes, at), layers, bore)
             if layers == frozenset():  # an opening of the mask or the stencil alone
                 continue
 

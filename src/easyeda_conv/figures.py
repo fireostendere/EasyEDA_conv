@@ -158,11 +158,13 @@ class Figure:
 
 def _around(ring: list[Point]) -> float:
     """The way round an area, which tells a round corner on a large one. The cut that leads into a hole does not count: in a
-    part that is turned it lies elsewhere. Gaps narrower than two of CLOSED are closed for that."""
+    part that is turned it lies elsewhere. Gaps narrower than two of CLOSED are closed for that, which leaves a trace at
+    each end of a cut: beyond 20 mm, where there may be many, a difference counts by its share."""
     area = shapely.Polygon(ring) if len(ring) > 2 else shapely.LineString(ring)
     if math.isclose(area.length, area.convex_hull.length, abs_tol=1e-6):
         return area.length
-    return area.buffer(CLOSED).buffer(-CLOSED).length
+    length = area.buffer(CLOSED).buffer(-CLOSED).length
+    return length if length <= 20 else 20 * (1 + math.log(length / 20))
 
 
 def facts(figures: Iterable[Figure]) -> list[tuple[Any, tuple[float, ...]]]:

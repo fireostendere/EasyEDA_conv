@@ -21,7 +21,7 @@ from typing import Any
 
 from . import easyeda_editor, easyeda_pro, kicad_board, kicad_program, kicad_rules
 from .connectivity import open_nets
-from .board_reader import Board, Pad
+from .board_reader import Board, Pad, moved
 from .diptrace_easyeda import _off, _pins
 from .easyeda_kicad_board import Written, flat
 from .easyeda_kicad_sheets import Names, Sheets, escaped, file_name
@@ -32,18 +32,6 @@ from .schematic_reader import Schematic
 
 CHORD = 0.005  # of a round edge's size: how much a box around its chords may be short of it
 SEVERE = {"error": "errors", "warning": "warnings"}
-
-
-def moved(board: Board, dx: float, dy: float) -> Board:
-    """The board as it lies in KiCad's frame."""
-    to = lambda p: (p[0] + dx, p[1] + dy)  # noqa: E731
-    shape = lambda s: replace(s, points=tuple(map(to, s.points)))  # noqa: E731
-    return replace(
-        board, outline=tuple(map(to, board.outline)), pads=[replace(p, shape=shape(p.shape), at=to(p.at)) for p in board.pads],
-        segments=[replace(s, a=to(s.a), b=to(s.b)) for s in board.segments], pours=[replace(p, outline=tuple(map(to, p.outline))) for p in board.pours],
-        holes=[(to(at), size, owner) for at, size, owner in board.holes], keepouts=[(on, shape(area)) for on, area in board.keepouts],
-        stats={**board.stats, "cutouts": [[to(p) for p in ring] for ring in board.stats["cutouts"]],
-               "footprint_copper": [(owner, layer, shape(s)) for owner, layer, s in board.stats["footprint_copper"]]})
 
 
 def expected(board: Board, made: Written) -> Board:

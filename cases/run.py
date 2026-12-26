@@ -166,6 +166,17 @@ def own_import(tool: str, files: list[Path], out: Path) -> None:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def alone(project: dict[str, Any], folder: Path) -> list[Path]:
+    """The files of the board that is converted: a folder may hold others, and the editor's importer takes all it is given."""
+    first, names = Path(project["convert"][0]), list(project["files"])
+    if first.suffix.lower() == ".prjpcb":
+        said = (folder / first).read_text(encoding="utf-8", errors="replace")
+        names = [n for n in names if n in project["convert"] or Path(n).name in said]
+    elif first.suffix.lower() == ".brd":
+        names = [n for n in names if Path(n).with_suffix("") == first.with_suffix("")]
+    return [folder / n for n in names]
+
+
 def fetched(project: dict[str, Any]) -> Path:
     """The project's files under cases/out, each as its checksum says."""
     folder = OUT / "projects" / project["name"]
@@ -201,7 +212,7 @@ def tried(project: dict[str, Any], own: bool) -> dict[str, Any]:
             theirs, seen = out.with_name(f"{project['name']}-own.epro2"), out.with_name(f"{project['name']}-own.json")
             seen.unlink(missing_ok=True)
             try:
-                own_import(project["tool"], [folder / path for path in project["files"]], theirs)
+                own_import(project["tool"], alone(project, folder), theirs)
                 code, said = command(*sources, "--check", theirs, "--report", seen)
                 made = report(seen) if seen.is_file() else {"proof": [], "differs": [said[-400:]]}
                 found["own"] = {"exit": code, "layers": len(made["proof"]), "differ": [x["layer"] for x in made["proof"] if not x["same"]],

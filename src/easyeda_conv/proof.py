@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import shapely
+from shapely import affinity
 from shapely.geometry.base import BaseGeometry
 
 from . import easyeda_editor, easyeda_pro, gerber, kicad_program, odb
@@ -158,9 +159,9 @@ def _of_job(job: odb.Job) -> tuple[list[str], dict[str, BaseGeometry], dict[tupl
     return [job.called[name] for name in copper], pictures, {span: shapely.union_all([shapely.MultiPolygon(), *own]) for span, own in bored.items()}, job.inside
 
 
-def prove(board: Path, project: Path, kicad_cli: str, editor: str, job: odb.Job | None = None) -> list[Layer]:
+def prove(board: Path, project: Path, kicad_cli: str, editor: str, job: odb.Job | None = None, off: tuple[float, float] = (0.0, 0.0)) -> list[Layer]:
     """The layers of the KiCad `board` and of the EasyEDA `project` made of it, compared as each program makes them. If the
-    board was made of an ODB++ `job`, that stands for it."""
+    board was made of an ODB++ `job`, that stands for it. The whole project may lie `off` the board, mm."""
     work = easyeda_editor._workplace()
     try:
         with ThreadPoolExecutor(1) as aside:
@@ -174,7 +175,8 @@ def prove(board: Path, project: Path, kicad_cli: str, editor: str, job: odb.Job 
     finally:
         shutil.rmtree(work, ignore_errors=True)
     nothing, through = shapely.MultiPolygon(), (1, len(copper))
-    bored = [holes, _bored(files, len(copper))]
+    back = lambda area: affinity.translate(area, -off[0], -off[1]) if any(off) else area  # noqa: E731
+    bored = [holes, {span: back(area) for span, area in _bored(files, len(copper)).items()}]
     named = lambda word: next((t for n, t in files.items() if re.search(rf"_{word}\.", n)), "")  # noqa: E731
     found = []
 
@@ -185,8 +187,8 @@ def prove(board: Path, project: Path, kicad_cli: str, editor: str, job: odb.Job 
 
     inner = [n for n in copper if n not in SIDES]
     names = ("F.SilkS", "F.Paste", "F.Mask", "F.Cu", *inner, "B.Cu", "B.Mask", "B.Paste", "B.SilkS")
-    pictures = {name: [here[name], gerber.picture(named(SIDES.get(name) or f"InnerLayer{inner.index(name) + 1}"))] for name in names}
-    edges = [inside, gerber.surface(named("BoardOutlineLayer"))]
+    pictures = {name: [here[name], back(gerber.picture(named(SIDES.get(name) or f"InnerLayer{inner.index(name) + 1}")))] for name in names}
+    edges = [inside, back(gerber.surface(named("BoardOutlineLayer")))]
     for name in names:
         # copper in a hole through the board and the mask where there is no board go with the drill, and what two programs' chords
         # leave at the rim; the silkscreen is not printed where the mask is open, nor is a hair of it left where both end

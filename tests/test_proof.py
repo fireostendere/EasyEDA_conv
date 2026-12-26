@@ -1,5 +1,6 @@
 """The comparison of the factory files, with the files both programs would make."""
 
+import re
 import zipfile
 from pathlib import Path
 
@@ -55,3 +56,7 @@ def test_layers_are_compared_as_the_factory_gets_them(tmp_path, monkeypatch):
     assert [n for n, off in found.items() if not off.same] == ["In1.Cu", "plated holes, copper layers 2 to 3"]
     assert found["In1.Cu"].more.area > 0 and found["In1.Cu"].less.area > 0
     assert len(found) == 13 and found["edge, cut-outs and holes not plated"].area > 80
+    # the whole project 20 mm to the right
+    elsewhere = lambda t: re.sub(r"(?<!LA)X(\d+)Y", lambda m: f"X{int(m[1]) + 20 * (1 if 'METRIC' in t else 10 ** 6)}Y", t)  # noqa: E731
+    monkeypatch.setattr(proof, "_of_easyeda", lambda project, work, editor: {n: elsewhere(t) for n, t in theirs.items()})
+    assert {n for n, off in found.items() if off.same} == {layer.name for layer in proof.prove(Path("b"), Path("p"), "", "", off=(20, 0)) if layer.off.same}

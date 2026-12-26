@@ -291,7 +291,10 @@ def netlist(editor: str, project: Path) -> dict[str, str]:
 
 
 def _joined(s: Session) -> dict[str, str]:
-    s.open(s.first("dmt_Schematic.getAllSchematicPagesInfo"))
+    first = s.first("dmt_Schematic.getAllSchematicPagesInfo")
+    # of several schematics the one the board is of: the editor's own importer makes more of one project
+    s.open(s.js("const board = (await eda.dmt_Pcb.getAllPcbsInfo())?.[0]?.parentBoardName, all = await eda.dmt_Schematic.getAllSchematicsInfo();"
+                "return all?.find(one => board && one.parentBoardName === board)?.page?.[0]?.uuid ?? null") or first)
     time.sleep(3)
     raw = s.large("return await eda.sch_Netlist.getNetlist('EasyEDA')")
     return _netlist(json.loads(raw) if isinstance(raw, str) else raw)

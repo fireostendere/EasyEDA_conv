@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from easyeda_conv import easyeda_editor, easyeda_pro, figures, kicad_easyeda
-from easyeda_conv.board_reader import Pad
+from easyeda_conv.board_reader import Pad, moved
 from easyeda_conv.cli import main
 from easyeda_conv.connectivity import copper_of, land_of, pieces
 from easyeda_conv.easyeda_editor import _bare_pours, _open_ends, _without_doubled
@@ -122,6 +122,26 @@ def test_a_project_something_else_made_is_checked_by_what_its_nets_join(tools, t
     assert [line.split(",")[0] for line in look()] == ["tracks: 1 missing", "tracks: 1 that the source does not have"]
     said["R3.1"] = "PWR_FLAG"  # the sheets now join a signal with the ground
     assert look()[-1] == f"sheets: 1 pins differ, such as R3.1: {B!r} in the source, 'GND' here"
+
+
+def test_a_board_that_lies_elsewhere_as_a_whole_is_the_same(tools, tmp_path, monkeypatch):
+    """The editor's own importer lays boards of Altium and Eagle at another place of the sheet."""
+    source = read_source(BOARD, "", tmp_path)
+    here = replace(source.sent, stats={**source.sent.stats, "bare": [("H1", (100.0, -100.0), 0.05, None)]})
+    there = moved(here, -46.9, 181.2)
+    assert kicad_easyeda.lies_off(here, there) == pytest.approx((-46.9, 181.2)) and board_off(here, there)
+    assert not board_off(here, moved(there, 46.9, -181.2))
+    assert kicad_easyeda.lies_off(here, here) == (0.0, 0.0)
+    part = next(p.owner for p in here.pads if p.part)  # one part that lies elsewhere is no board that does
+    assert kicad_easyeda.lies_off(here, replace(here, pads=[replace(p, at=(p.at[0] + 5, p.at[1])) if p.owner == part else p for p in here.pads])) == (0.0, 0.0)
+    out, seen, read = tmp_path / "mini.epro2", [], easyeda_pro.read_board
+    convert(BOARD, out, "", kicad_cli="kicad-cli")
+    placed = lambda board: replace(board, stats={**board.stats, "origin": (25.4, 25.4)})  # noqa: E731
+    monkeypatch.setattr(easyeda_editor, "netlist", lambda editor, project: {f"{ref}.{number}": net for (ref, number), net in NETS.items()})
+    monkeypatch.setattr(easyeda_pro, "read_board", lambda project: placed(moved(read(project), 12.5, 3)))
+    monkeypatch.setattr(kicad_easyeda.proof, "prove", lambda *given: seen.append(given[-1]) or [])
+    report = check(BOARD, out, "", kicad_cli="kicad-cli", proven=True)
+    assert report["differs"] == [] and report["whole_board_off_mm"] == [12.5, 3.0] and seen == [pytest.approx((12.5 - 25.4, 3 - 25.4))]
 
 
 def test_what_kicad_itself_finds_too_near_in_the_source(tools, tmp_path, monkeypatch):
@@ -479,7 +499,19 @@ def test_an_area_with_a_hole_is_the_same_in_a_part_that_is_turned():
         ring, inner = ([(x, y * side) for x, y in (transform(p, angle=angle) for p in r)] for r in (outline, hole))
         (_, (*_, around)), = figures.facts([figures.Figure("F.SilkS", figures.straight(keyholed(ring, [inner]), True), filled=True)])
         found.append(around)
-    assert max(found) - min(found) < 5e-4 and found[0] == pytest.approx(49.58, abs=0.35)  # the way round both, without the cut
+    assert max(found) - min(found) < 5e-4 and 20 * math.exp(found[0] / 20 - 1) == pytest.approx(49.58, abs=0.35)  # the way round both, without the cut
+
+
+def test_an_area_with_many_holes_is_the_same_however_it_is_cut():
+    """As a text cut out of an area on the silkscreen: each cut leaves a trace in the way round it."""
+    outline, holes = [(0, 0), (60, 0), (60, 8), (0, 8)], [[(i * 1.5 + x * s, y + z * s) for x, z in ((3, 2), (6, 3), (7.5, 5), (4, 6))]
+                                                         for i in range(36) for y, s in ((0.5, 0.2), (3, 0.25), (5, 0.3))]
+    around = []
+    for angle in (0.0, 0.7, math.pi / 2, math.pi):
+        turned = [[transform(p, angle=angle) for p in ring] for ring in (outline, *holes)]
+        (_, (*_, way)), = figures.facts([figures.Figure("B.SilkS", figures.straight(keyholed(turned[0], turned[1:]), True), filled=True)])
+        around.append(way)
+    assert max(around) - min(around) < 2e-3
 
 
 def test_openings_and_figures_are_kicads(tools, tmp_path):
@@ -685,6 +717,18 @@ def test_a_land_on_one_side_of_a_hole_stays_on_that_side(tools, tmp_path, offset
     assert back.layers == {1} and back.hole == pytest.approx(0.8)
     above, = (f["specialPad"][0]["pad"] for h, f in _records(easyeda_pro.stream(tmp_path / "mini.epro2")) if h["type"] == "PAD" and f["specialPad"])
     assert above["width"] * MIL == above["height"] * MIL == pytest.approx(disc, abs=1e-5)
+
+
+def test_a_drawn_land_that_ends_in_its_hole(tools, tmp_path):
+    """A hole on the edge of the board: its land is copper drawn on the board, and nothing of the pad shows beyond the hole."""
+    drilled = '(pad "2" thru_hole circle (at 3 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask")'
+    half = "(gr_poly (pts (xy -0.8 -0.8) (xy 0 -0.8) (xy 0 0.8) (xy -0.8 0.8)) (width 0) (fill yes))"
+    source = read_source(changed_board(tmp_path, (drilled, drilled.replace("circle", "custom").replace("1.6 1.6", "0.01 0.01") + f""" (solder_mask_margin 0.05)
+        (options (clearance outline) (anchor circle)) (primitives {half}) (padstack (mode custom) (layer "B.Cu" (shape circle) (size 0 0)))""")), "", tmp_path)
+    pad = next(p for p in source.sent.pads if (p.owner, p.number) == ("U1", "2"))
+    land, = (p for p in source.sent.pads if p.copper and p.number.startswith("land"))
+    assert polygon_area(land.shape.points) == pytest.approx(1.28, abs=1e-3) and pad.shape.box == pytest.approx((112.6, -120.4, 113.4, -119.6))
+    assert pad.openings[0] is None and any(f.layer == "F.Mask" and f.width == pytest.approx(0.1) for f in source.sent.stats["figures"])
 
 
 def test_a_pad_has_its_own_land_on_each_side(tools, tmp_path):

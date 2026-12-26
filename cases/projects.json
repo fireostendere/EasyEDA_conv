@@ -2266,5 +2266,285 @@
   "files": {
    "Docs/PCB_Designe/Manufacturing files/ODB/PCB1.tgz": "ba170ab4215b44df0bd896c3dbebd57288fefd75dba8d657b73f91bb958b3984"
   }
+ },
+ {
+  "name": "odb-rgb_led_ring",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "DuPPadotnet/RGB_LED_Ring",
+  "commit": "381316723cfed7d371f493a967c8b25462ca0ed1",
+  "license": "LGPL-3.0",
+  "convert": [
+   "Hardware/ODB/EncoderRingV1.1.tgz"
+  ],
+  "files": {
+   "Hardware/ODB/EncoderRingV1.1.tgz": "db4d2e1c8fded30cd611e320d487cd598361002f284a66c74441f55f0f05daf0"
+  }
+ },
+ {
+  "name": "odb-robotic-actuator-and-esc",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion Electronics",
+  "repo": "KoshiroRobot/Robotic-Actuator-and-ESC",
+  "commit": "4cc69d9a992622199c38c88cecfca23b02c0710b",
+  "license": "MIT",
+  "convert": [
+   "ESC/PCB/CAMOutputs/ODBFiles/esc_v311.zip"
+  ],
+  "files": {
+   "ESC/PCB/CAMOutputs/ODBFiles/esc_v311.zip": "7ccfe35c47ad8ddbf1ce6f0067fbc4de0a31a6cc7f2c9d2176903cffdfb3886e"
+  }
+ },
+ {
+  "name": "odb-logic_buck_converter",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Lucid19/Logic_Buck_Converter",
+  "commit": "738b35e55fbd8871e4014c18fc8c76c2ce04e191",
+  "license": "MIT",
+  "convert": [
+   "Manufacturing Files/Project Outputs for PCB_Logic/ODB/Logic.tgz"
+  ],
+  "files": {
+   "Manufacturing Files/Project Outputs for PCB_Logic/ODB/Logic.tgz": "701e1ec168b16e5f764150c93b37b5dfcf5154edfd6c513322805d368ccdfee0"
+  }
+ },
+ {
+  "name": "odb-motor_control_board",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Lucid19/Motor_Control_Board",
+  "commit": "0f20383615acc1c57b6cca413eadbfe51e43f121",
+  "license": "MIT",
+  "convert": [
+   "Manufacturing Files/Project Outputs for Free Documents/ODB/Motor.tgz"
+  ],
+  "files": {
+   "Manufacturing Files/Project Outputs for Free Documents/ODB/Motor.tgz": "78f67ba25b13cd30072aadf8c2b37eb86652a221fe1b7771dda9f280f316cf3c"
+  }
+ },
+ {
+  "name": "odb-deep",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "Raf79000/DEEP",
+  "commit": "50e41bb1d890d22863f4487fef7de60b9250c728",
+  "license": "Apache-2.0",
+  "convert": [
+   "hardware/Project Outputs for Free Documents/ODB/projet_pcb_naked_f103.tgz"
+  ],
+  "files": {
+   "hardware/Project Outputs for Free Documents/ODB/projet_pcb_naked_f103.tgz": "f23bd497e2d3c609bf79cdf88d1723083016c18f2e95804fa6f9210459b13c0f"
+  }
+ },
+ {
+  "name": "odb-usb-c-explorer",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "ReclaimerLabs/USB-C-Explorer",
+  "commit": "1e312f194c6b402f8bfcd729c8bc48df8440bd78",
+  "license": "MIT",
+  "convert": [
+   "electrical/Project Outputs for USB-C Explorer/ODB/USB-C_Explorer_Rev_1.tgz"
+  ],
+  "files": {
+   "electrical/Project Outputs for USB-C Explorer/ODB/USB-C_Explorer_Rev_1.tgz": "c34edd2cc4577c9b855fdd74751e6eb21c7099ff3b5967ff0f5da99be788e6cd"
+  }
+ },
+ {
+  "name": "odb-lombardo-extender-board",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "atom-computing/lombardo-extender-board",
+  "commit": "998f2284785e1facded33623f8f9cd6125dc0f99",
+  "license": "CC-BY-SA-4.0",
+  "convert": [
+   "Deliverables/ODB/Lombardo_RevB.tgz"
+  ],
+  "files": {
+   "Deliverables/ODB/Lombardo_RevB.tgz": "057dc8af134c12f09e08671e0b2d06203e6b4fbae9ff0847f43eabdbd4e86206"
+  }
+ },
+ {
+  "name": "odb-ua726_replacement",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "auxren/UA726_Replacement",
+  "commit": "372e0f5fefd5b1bc627d518d62c088904e57646e",
+  "license": "MIT",
+  "convert": [
+   "UA726_SSM2212/Fab Files UA726_SSM2212/ODB/SSM2212Adapter.tgz"
+  ],
+  "files": {
+   "UA726_SSM2212/Fab Files UA726_SSM2212/ODB/SSM2212Adapter.tgz": "49f5b0860953d402a95071b0eff9d7f5946b5c3b3b0ec5601a482554d4440c28"
+  }
+ },
+ {
+  "name": "odb-esp8266-deskop_power",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "bantybanty/ESP8266-Deskop_Power",
+  "commit": "6d3569e5af998bba4438fe7e70c99850e9e06391",
+  "license": "CC0-1.0",
+  "convert": [
+   "Project Outputs for ESP8266-Deskop_Power/Fabrication Data/ODB/ESP8266-Deskop_Power.tgz"
+  ],
+  "files": {
+   "Project Outputs for ESP8266-Deskop_Power/Fabrication Data/ODB/ESP8266-Deskop_Power.tgz": "920126ffef1e98aa32c987b9d377b3c6ecc6ecdbd96e4442afc554a3e6fed695"
+  }
+ },
+ {
+  "name": "odb-usb-smb-iso-cp2112",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "bantybanty/USB-SMB-ISO-CP2112",
+  "commit": "1857050e2392f8236405b8bb042369a5560edf32",
+  "license": "CC0-1.0",
+  "convert": [
+   "Project Outputs for USB-SMB-ISO-CP2112/Fabrication Data/ODB/USB-SMB-ISO-CP2112-V-1.tgz"
+  ],
+  "files": {
+   "Project Outputs for USB-SMB-ISO-CP2112/Fabrication Data/ODB/USB-SMB-ISO-CP2112-V-1.tgz": "1a8cafb90271a0285b58a9d4954fe8bae5a2d058fb68e6aec288f6662b9df83b"
+  }
+ },
+ {
+  "name": "odb-usb_oscope_stm32_h7232zg",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "jx2014/USB_Oscope_STM32_H7232ZG",
+  "commit": "325b93459a370a919e7a926f8310d1d10644bc64",
+  "license": "GPL-3.0",
+  "convert": [
+   "Altium/USB_Oscilloscope_Project/Project Outputs for USB_Oscilloscope/ODB/USB_Oscilloscope.tgz"
+  ],
+  "files": {
+   "Altium/USB_Oscilloscope_Project/Project Outputs for USB_Oscilloscope/ODB/USB_Oscilloscope.tgz": "9a2f0aa5d091ceeb79630d43072c3e128f2e596ac2a9d828161cf1e257192cd4"
+  }
+ },
+ {
+  "name": "odb-lm3478",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "kelu124/lm3478",
+  "commit": "9df61246af4ede3fb6f19e96a1d4bc55c76be29f",
+  "license": "MIT",
+  "convert": [
+   "lm3478_odb.zip"
+  ],
+  "files": {
+   "lm3478_odb.zip": "48876a9090de6f0fb1ceacf2e9c0a231e5cbc81a6717cc08ca4fa0fa2c3ac451"
+  }
+ },
+ {
+  "name": "odb-proiect_tsc",
+  "tool": "ODB++",
+  "by": "Autodesk Fusion Electronics",
+  "repo": "micuco/Proiect_TSC",
+  "commit": "4b7a8efe9ebdb673754834c45139d5e7c164f03b",
+  "license": "GPL-3.0",
+  "convert": [
+   "Manufacturing/pick&place/CAMOutputs/ODBFiles/pcb.zip"
+  ],
+  "files": {
+   "Manufacturing/pick&place/CAMOutputs/ODBFiles/pcb.zip": "31380634836e732e317683256eefc6de03f1992c26023da5abcbfb292d228b62"
+  }
+ },
+ {
+  "name": "odb-slidequacker",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "mikeryan/SlideQuacker",
+  "commit": "9d39f28750ad7d4d4f3639017a212948a01f338b",
+  "license": "Apache-2.0",
+  "convert": [
+   "board/ODB/WIC2016ver01.zip"
+  ],
+  "files": {
+   "board/ODB/WIC2016ver01.zip": "2b5e5164afeb62eaa98347f1fc641ce2807a40561296784f89075f98ced8ce0b"
+  }
+ },
+ {
+  "name": "odb-macroplay-hw",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "nivuciis/MacroPlay-HW",
+  "commit": "daa2a85b4bc2f0b28d70acc36ef09ed69edbd67c",
+  "license": "MIT",
+  "convert": [
+   "hardware/MacroPlay/Project Outputs for MacroPlay/ODB/MacroPlay.tgz"
+  ],
+  "files": {
+   "hardware/MacroPlay/Project Outputs for MacroPlay/ODB/MacroPlay.tgz": "aeafb533427ed3d4edcda68f4c6c3527f64e25a26f8628bbbd5912cfbfa42896"
+  }
+ },
+ {
+  "name": "odb-tess",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "phyx-be/TESS",
+  "commit": "beba66c807a8facdf00fdbea026fdf54323a80ad",
+  "license": "MIT",
+  "convert": [
+   "TESS_00/OUTPUT/ODB/TESS_00.tgz"
+  ],
+  "files": {
+   "TESS_00/OUTPUT/ODB/TESS_00.tgz": "68598ee381815f90d6ca45de97273e74ad6a18c84224768bca1a1d2a6235a38b"
+  }
+ },
+ {
+  "name": "odb-infinity-hardware",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "raphaelchang/infinity-hardware",
+  "commit": "2fde236207781acdfcb818a552eedbf06d97a6c2",
+  "license": "LGPL-3.0",
+  "convert": [
+   "OldVersions/V4.1/Project Outputs for Infinity/odb.zip"
+  ],
+  "files": {
+   "OldVersions/V4.1/Project Outputs for Infinity/odb.zip": "2f89a7787e7c781469170f1c4b603a5598104de3973f70dc4b4475edec27656f"
+  }
+ },
+ {
+  "name": "odb-mechalino_arena",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "smartgrids-aau/Mechalino_Arena",
+  "commit": "c3a5273b03e7e33b3eaac7e9d5e9fa0ec81fee42",
+  "license": "MIT",
+  "convert": [
+   "mechalino_robot/hardware/PCB design/layer_1/FAB-SwarmlyExplorerBot-A.6/ODB/PCB.tgz"
+  ],
+  "files": {
+   "mechalino_robot/hardware/PCB design/layer_1/FAB-SwarmlyExplorerBot-A.6/ODB/PCB.tgz": "2d83f42b76ccd83cd69dbdde5803d202171de726e29793e1433bfb63e038f20c"
+  }
+ },
+ {
+  "name": "odb-nrf54l15_minidevkit_altium_pcb",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "vksesham/nRF54L15_miniDevKit_Altium_PCB",
+  "commit": "8170836071ea7439bcd8e950b4f3c24266c8c735",
+  "license": "MIT",
+  "convert": [
+   "Altium project/nRF54L15_miniDevKit/Project Outputs for nRF54L15_miniDevKit/ODB/PCB1.tgz"
+  ],
+  "files": {
+   "Altium project/nRF54L15_miniDevKit/Project Outputs for nRF54L15_miniDevKit/ODB/PCB1.tgz": "5015200778a2231612421acdf66442a3f1d879d3a3d6e06fcebce3c92757b160"
+  }
+ },
+ {
+  "name": "odb-ese516_team",
+  "tool": "ODB++",
+  "by": "Altium Designer",
+  "repo": "weihaohuang131/ese516_team",
+  "commit": "cfc6a87adeca077f8a58f527c35f2a91c9456cd1",
+  "license": "MIT",
+  "convert": [
+   "ESE516_IoTracking (1-31-2022 3-06-24 PM)/ESE516_Starter_PCB/Project Outputs for ESE516_IoTracking/ODB/IoTracking_PCB.tgz"
+  ],
+  "files": {
+   "ESE516_IoTracking (1-31-2022 3-06-24 PM)/ESE516_Starter_PCB/Project Outputs for ESE516_IoTracking/ODB/IoTracking_PCB.tgz": "3b9162ae80591ed42e307a0ab2fd8f4fc851fda13b1d2bfa3bfcc507aa82310b"
+  }
  }
 ]

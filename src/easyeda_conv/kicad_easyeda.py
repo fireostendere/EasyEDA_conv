@@ -20,6 +20,7 @@ import math
 import re
 import secrets
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -38,8 +39,8 @@ import shapely
 
 from . import easyeda_editor, easyeda_pro, figures, kicad_11, kicad_legacy, kicad_program, kicad_rules, odb, proof
 from .connectivity import CONTACT, conductors, copper_of, land_of, open_nets, pieces
-from .board_reader import Board, Pad, Pour, Segment, rounded_rectangle
-from .diptrace_easyeda import GRID, MIL, Unsupported, _json, _m, _objects, _off, _pins, _pins_off, _ring, _side, fit_rule
+from .board_reader import Board, Pad, Pour, Segment, moved, rounded_rectangle
+from .diptrace_easyeda import GRID, MIL, TOLERANCE, Unsupported, _json, _m, _objects, _off, _pins, _pins_off, _ring, _side, fit_rule
 from .easyeda_pro import CLOSED, MULTI, OUTLINE
 from .geom import Point, Shape, box_of, distance, point_segment_distance, polygon_area, segment_distance, transform
 from .kicad_board import _all, _one, _points, _through, read_board, traced
@@ -1569,7 +1570,7 @@ def _plain_lands(pad: Pad, layers: Iterable[int], seen: Callable[[Point], Point]
 def drawn_lands(b: Board) -> int:
     """EasyEDA draws one outline a pad, on all layers. Where a drilled pad has not the same land on every layer, one that is
     neither round nor oval nor a rectangle about the pad's middle is copper on the board from now on, and the pad has a round
-    land inside it: with none the DRC sees nothing join the two. Returns how many are."""
+    land inside it, which is joined to that copper. Returns how many are."""
     count, sides = 0, (b.layers[0], b.layers[-1])
     for n, p in enumerate(b.pads):
         if not (p.part and p.hole and (p.lands or p.layers is not None)):
@@ -1587,9 +1588,10 @@ def drawn_lands(b: Board) -> int:
             around = land_of(land)
             r = around.boundary.distance(at) - 0.005 if around.contains(at) else 0.0
             lands[layer] = Shape((at.coords[0],), r) if r > math.dist(at.coords[0], p.at) + p.hole / 2 else None
-        if not any(lands.values()):  # the hole wants a land to stand in
-            lands[sides[0]] = Shape((p.at,), p.hole / 2 + 0.005)
-        b.pads[n] = p.with_lands(lands)
+        opened = [None if p.land_on(side) and not lands[side] else wider for side, wider in zip(sides, p.openings)]  # the figure says it
+        if not any(lands.values()):  # the hole wants a land to stand in, one that goes with it
+            lands |= dict.fromkeys(sides, Shape((p.at,), p.hole / 2))
+        b.pads[n] = replace(p.with_lands(lands), openings=(*opened, *p.openings[2:]))
     return count
 
 
@@ -1699,10 +1701,20 @@ def alike(here: dict[Any, str | None], there: dict[Any, str | None]) -> dict[str
     return found | {net: None if n == 1 else f"{net} of its own" for net, n in pins.items() if net and net not in found}
 
 
-def matched(source: Source, project: Path, editor: str) -> list[str]:
+def lies_off(here: Board, there: Board) -> Point:
+    """How far all of a board lies from where it was: other importers lay it elsewhere, which no factory sees."""
+    spots = [{(p.owner, p.number): p.at for p in b.pads if p.part} for b in (there, here)]
+    pairs = [(spots[0][pad], spots[1][pad]) for pad in spots[0].keys() & spots[1].keys()]
+    if not pairs:
+        return 0.0, 0.0
+    x, y = (statistics.median(a[i] - b[i] for a, b in pairs) for i in (0, 1))
+    with_it = sum(math.dist(a, (b[0] + x, b[1] + y)) <= TOLERANCE for a, b in pairs)
+    return (x, y) if math.hypot(x, y) > TOLERANCE and 2 * with_it > len(pairs) else (0.0, 0.0)
+
+
+def matched(source: Source, board: Board, project: Path, editor: str) -> list[str]:
     """Differences between KiCad's files and a project that something else made of them. Names of nets may differ, what they
     join may not; what the sheets join the editor says itself."""
-    board = easyeda_pro.read_board(project)
     by_pad = lambda b: {(p.owner, p.number): p.net for p in b.pads if p.part}  # noqa: E731
     nets = alike(by_pad(source.sent), by_pad(board))
     called = lambda net: nets.get(net or "", net)  # noqa: E731
@@ -1869,9 +1881,13 @@ def check(board: Path, project: Path, editor: str, *, kicad_cli: str | None = No
     editor, cli = kicad_program.local(editor), kicad_program.local(kicad_cli) if kicad_cli else kicad_program.find()
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(1) as aside:
         source = read_source(board, cli, Path(folder), joined, alone)
-        layers = aside.submit(proof.prove, source.board, project, cli, editor, job) if proven else None
+        there = easyeda_pro.read_board(project)
+        (x, y), origin = lies_off(source.sent, there), there.stats["origin"]  # which the editor's Gerber files go by
+        layers = aside.submit(proof.prove, source.board, project, cli, editor, job, (x - origin[0], y - origin[1])) if proven else None
         report: dict[str, Any] = {"checked": str(project), "compared": {"pins": len(source.pins), **_counted(source)},
-                                  "differs": matched(source, project, editor)}
+                                  "differs": matched(source, moved(there, -x, -y), project, editor)}
+        if x or y:
+            report["whole_board_off_mm"] = [round(x, 4), round(y, 4)]
         if layers:
             report["proof"] = layers.result()
     report["sha256"] = hashlib.sha256(project.read_bytes()).hexdigest()
