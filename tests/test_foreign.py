@@ -45,6 +45,9 @@ def test_a_part_is_called_as_on_the_sheets_and_keeps_its_text(tmp_path):
 def test_a_part_of_eagle_without_a_number_keeps_its_name(tmp_path):
     (tmp_path / "a.brd").write_text('<element name="BATT+" x="1"/><element name="R" x="1"/><element name="R0" x="1"/><element name="C1" x="1"/>')
     (tmp_path / "a.sch").write_text('<part name="A&amp;B" library="x"/>')
+    old = [bytes((0x10, 0, 1)), b"\x2f\0R-3D-FIX1", b"\x2f\0GND", b"\x2f\0\x7f\0\x09\0", b"\x22\0LINE", b"FGPMMOPA6B"]
+    (tmp_path / "b.brd").write_bytes(b"".join(record.ljust(24, b"\0") for record in old))  # as version 5 wrote it
+    assert foreign.unnumbered([tmp_path / "b.brd"]) == {"R-3D-FIX0": "R-3D-FIX", "GND0": "GND", "FGPMMOPA6B0": "FGPMMOPA6B"}
     names = foreign.unnumbered([tmp_path / "a.brd", tmp_path / "a.sch"])
     assert names == {"BATT+0": "BATT+", "A&B0": "A&B"}  # R0 is a part of its own
     assert foreign.own_names('(property "Reference" "BATT+0" (at 0 0)) (reference "BATT+0") (property "Value" "BATT+0") (reference "C10")', names) == \

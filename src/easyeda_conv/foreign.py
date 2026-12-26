@@ -6,7 +6,6 @@ Then `kicad_easyeda` converts it, reads it back and compares."""
 
 from __future__ import annotations
 
-import html
 import json
 import re
 import shutil
@@ -165,8 +164,7 @@ def bring(files: Files, work: Path, kicad_cli: str) -> Brought:
 
 def unnumbered(paths: Iterable[Path]) -> dict[str, str]:
     """What KiCad calls the parts of Eagle whose names have no number at the end -> their own names: it adds a 0."""
-    own = {json.dumps(html.unescape(name), ensure_ascii=False)[1:-1] for p in paths if p.suffix.lower() in (".brd", ".sch")
-           for name in re.findall(r'<(?:element|part) name="([^"]+)"', p.read_text(encoding="utf-8", errors="replace"))}
+    own = {json.dumps(name, ensure_ascii=False)[1:-1] for p in paths if p.suffix.lower() in (".brd", ".sch") for name in eagle.names(p.read_bytes())}
     return {f"{name}0": name for name in own if not name[-1].isdigit() and f"{name}0" not in own}
 
 

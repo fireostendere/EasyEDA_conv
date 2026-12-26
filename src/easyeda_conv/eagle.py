@@ -1,7 +1,9 @@
-"""The clearances of an Eagle board, of which KiCad's importer takes one number. Read from the board's own file."""
+"""What KiCad's importer changes of an Eagle project, read from its own files: the clearances, of which it takes one number, and
+the names of the parts."""
 
 from __future__ import annotations
 
+import html
 import re
 from itertools import combinations_with_replacement
 from pathlib import Path
@@ -14,6 +16,16 @@ RINGS = ("rlMinPadTop", "rlMinPadInner", "rlMinPadBottom", "rlMinViaOuter", "rlM
 UNITS = {"": 1.0, "mm": 1.0, "mil": 0.0254, "inch": 25.4, "mic": 0.001}
 USUAL = "8mil"  # of a new board
 DOCTYPE = re.compile(rb"<!DOCTYPE eagle SYSTEM [\"']eagle\.dtd[\"']>")
+
+
+def names(data: bytes) -> set[str]:
+    """The names of the parts in a board or in sheets."""
+    if data[:1] != b"\x10":
+        return {html.unescape(name) for name in re.findall(r'<(?:element|part) name="([^"]+)"', data.decode("utf-8", errors="replace"))}
+    # up to version 5: records of 24 bytes, 0x2F holding a name of up to 8 letters; longer ones stand among the texts
+    # at the end, whose other lines name no part and do no harm
+    short = (data[i + 2:i + 10].split(b"\0")[0] for i in range(0, len(data), 24) if data[i] == 0x2F)
+    return {name.decode("latin-1") for name in (*short, *re.findall(rb"[\x20-\xff]{9,}(?=\0)", data)) if name and name[0] != 0x7F}
 
 
 def clearances(board: Path) -> Clearances | None:
