@@ -59,6 +59,17 @@ names it. `--report` writes `.html` (Chinese and English, with a picture of ever
 Formats, measured results and the acceptance table are on the [Chinese page](README.md); the tables read without Chinese.
 The cases are in [cases](cases/README.md), the results on public projects in [docs/results.md](docs/results.md).
 
+## With an AI agent
+
+The program does the conversion and the comparison, and needs no language model. A model is an option on top: it takes the
+request in plain words, runs the command and explains the report. Whether two projects are the same is always the program's word.
+
+Put the folder [`skills/easyeda-conv`](skills/easyeda-conv/SKILL.md) among the agent's skills (OpenCode: `~/.config/opencode/skills/`)
+and say, for instance: "Convert the project in the altium folder to EasyEDA and tell me whether I can rely on it."
+
+Tried with the free DeepSeek V4.1 Flash in OpenCode 2.2.5, two tasks, four runs each, all eight answers right. The samples, the
+expected answers, the steps to repeat it and a whole conversation are in [cases/agent](cases/agent/README.md) (Chinese).
+
 ## How it works
 
 The editor's own conversion engine makes the draft, so the objects are those a manual import makes. EasyEDA_conv then goes by
