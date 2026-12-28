@@ -15,6 +15,8 @@
   <img alt="同一块板的顶层铜：Altium 源工程、转换后的嘉立创EDA工程，以及两者重叠后没有差异" src="docs/proof-light.png">
 </picture>
 
+[演示视频](https://github.com/fireostendere/EasyEDA_conv/releases/download/demo-video/easyeda-conv-demo.mp4)（3 分 54 秒，中文旁白和字幕，MP4，56 MB）：转换一个工程、检查被改动过的工程、拒绝损坏的文件，以及实测结果。
+
 ## 解决什么问题
 
 编辑器自带的导入会打开文件，但不会告诉你哪里搬错了。一个可以自己复现的例子：KiCad 10 自带示例 `ecc83-pp` 用自带导入迁移后，PCB 完全正确，原理图上两个 `PWR_FLAG` 却被并成一个网络，电源与 GND 短接。
