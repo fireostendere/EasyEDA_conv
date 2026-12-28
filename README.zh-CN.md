@@ -38,12 +38,12 @@
 | KiCad（[下载](https://www.kicad.org/download/)） | 读取源工程，并导出作对照的 Gerber。KiCad 工程用 10.x；ODB++ 用 10.x 或 11.0 均可；其他工具的工程需要 11.0（目前是[测试版](https://downloads.kicad.org/kicad/windows/explore/nightlies)，可以与 10.x 并存） |
 
 ```
-pip install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip
+pip install "easyeda-conv[node] @ https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip"
 easyeda-conv doctor
 easyeda-conv 工程.PrjPcb --out 新工程.eprj2 --report 报告.html --lang zh
 ```
 
-`doctor` 会逐项检查环境，缺什么就说什么。没有 Python 也可以用 [uv](https://docs.astral.sh/uv/)：`uv tool install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip`。
+`[node]` 会一并安装 Node.js（嘉立创EDA自带的导入程序靠它运行）；PATH 里已有 `node` 时可以省去。`doctor` 会逐项检查环境，缺什么就说什么。没有 Python 也可以用 [uv](https://docs.astral.sh/uv/)：`uv tool install "easyeda-conv[node] @ https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip"`。
 
 常用命令：
 
@@ -160,7 +160,7 @@ KiCad 没有 ODB++ 导入器，ODB++ 由本工具自己读取：层叠、焊盘�
 
 ## 与 makePCB 配合
 
-[makePCB](https://github.com/fireostendere/makePCB) 按制造与布线规则检查 PCB，整理走线，并把修改写回嘉立创EDA工程的副本。两个程序互不依赖，只通过文件配合：
+[makePCB](https://github.com/fireostendere/makePCB) 按制造与布线规则检查 PCB，整理走线，并把修改写回嘉立创EDA工程的副本。makePCB 用 easyeda-conv 的读取模块读文件，两个程序通过文件配合：
 
 ```
 easyeda-conv 工程.PrjPcb --out board.eprj2                        # 本工具：其他工具的工程转嘉立创EDA
@@ -185,7 +185,7 @@ easyeda-conv edited.eprj2 --out kicad/                            # 需要时，
 ## 开发
 
 ```
-pip install -e . pytest
+pip install -e ".[node]" pytest
 python -m pytest            # 不需要 KiCad 和编辑器
 python cases/run.py         # 需要两者
 ```

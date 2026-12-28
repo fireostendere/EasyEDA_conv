@@ -23,7 +23,7 @@ the list names the license of each.
 
 | Package | License |
 |---|---|
-| [nodejs-wheel-binaries](https://pypi.org/project/nodejs-wheel-binaries/) (Node.js) | MIT; Node.js brings the notices of its own parts |
+| [nodejs-wheel-binaries](https://pypi.org/project/nodejs-wheel-binaries/) (Node.js), only with `[node]` | MIT; Node.js brings the notices of its own parts |
 | [olefile](https://pypi.org/project/olefile/) | BSD-2-Clause |
 | [Shapely](https://pypi.org/project/shapely/) (with GEOS) | BSD-3-Clause; GEOS is LGPL-2.1 |
 | [NumPy](https://pypi.org/project/numpy/), needed by Shapely | BSD-3-Clause and others |

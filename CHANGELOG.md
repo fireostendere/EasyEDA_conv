@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Node.js is installed with `easyeda-conv[node]` and no longer always: programs that only read projects do not need it.
+- EasyEDA Pro projects: the runs of a trace come head to tail whatever their order in the file, an arc is laid within 0.01 mm, and the
+  checksum of an `.eprj3` project covers every file of its folder.
+- [makePCB](https://github.com/fireostendere/makePCB) reads its files with the readers of this package.
+
 ## 0.1.0 (2026-12-28)
 
 The first release.

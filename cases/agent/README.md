@@ -27,7 +27,7 @@ Install KiCad 11 and EasyEDA Pro (see the [main page](../../README.md)) and [Ope
 
 ```powershell
 git clone https://github.com/fireostendere/EasyEDA_conv
-pip install .\EasyEDA_conv
+pip install ".\EasyEDA_conv[node]"
 easyeda-conv doctor
 mkdir demo\altium, demo\eagle, demo\.opencode    # outside the repository, which holds the answers
 copy EasyEDA_conv\cases\altium-pdb\PDB_* demo\altium

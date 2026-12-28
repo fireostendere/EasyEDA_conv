@@ -178,7 +178,8 @@ class Pad:
 
     @property
     def through(self) -> bool:
-        return self.layers is None
+        """Soldered through a hole, on a board with copper on one side too; of vias, one through all layers."""
+        return self.layers is None or self.hole > 0 and not self.via
 
     @property
     def label(self) -> str:

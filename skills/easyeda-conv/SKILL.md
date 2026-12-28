@@ -13,7 +13,7 @@ Use the command `easyeda-conv`. Do not edit project files yourself and do not cl
 easyeda-conv doctor
 ```
 
-- Command not found: `pip install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip` (Windows, Python 3.11 or newer).
+- Command not found: `pip install "easyeda-conv[node] @ https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip"` (Windows, Python 3.11 or newer).
 - A line with `missing`: pass it on to the user as it stands. KiCad and EasyEDA Pro are for the user to install. KiCad projects need KiCad 10, projects of other tools need KiCad 11, ODB++ works with either.
 - Programs in an unusual place: give their paths with `--editor` and `--kicad-cli`.
 

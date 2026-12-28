@@ -15,7 +15,7 @@ Attach only files that you may publish.
 ```
 git clone https://github.com/fireostendere/EasyEDA_conv
 cd EasyEDA_conv
-pip install -e . pytest ruff
+pip install -e ".[node]" pytest ruff
 python -m pytest
 ruff check --select F,E9 src tests cases
 ```
