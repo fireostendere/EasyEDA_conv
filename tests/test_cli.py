@@ -55,6 +55,15 @@ def test_files_that_do_not_go_together(tmp_path, called, capsys, files, message)
     assert message in capsys.readouterr().err
 
 
+def test_folders_that_are_not_there_are_made_before_the_work(tmp_path, called):
+    out, page, tools = tmp_path / "new/deep/x.eprj2", tmp_path / "reports/x.html", ["--editor", "none", "--kicad-cli", "none"]
+    assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", str(out), "--report", str(page), *tools]) == 0
+    assert out.parent.is_dir() and page.is_file()
+    del called["by"]
+    assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", str(out), "--report", str(tmp_path / "a.lay6/x.html"), *tools]) == 2  # a file stands there
+    assert "by" not in called
+
+
 def test_a_layer_that_differs_is_said_and_drawn(tmp_path, called, capsys):
     called["proof"].append(layer("B.SilkS", box(0, 0, 4, 4), box(0, 0, 4, 3)))
     page, data = tmp_path / "r.html", tmp_path / "r.json"

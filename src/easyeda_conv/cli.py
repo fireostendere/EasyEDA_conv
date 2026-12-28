@@ -121,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if odd := [p for p in args.report if p.suffix.lower() not in (".html", ".json")]:
             raise ValueError(f"--report must end in .html or .json: {odd[0]}")
+        for file in filter(None, (args.out, *args.report)):  # now: what cannot be made is not to be found out after the conversion
+            file.parent.mkdir(parents=True, exist_ok=True)
         made = convert(args.files, args.out or args.check, title=args.title, editor=args.editor, kicad_cli=args.kicad_cli, proven=not args.no_proof,
                        check=bool(args.check))
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
