@@ -44,12 +44,13 @@ You need Windows 10 or 11, Python 3.11 or newer, and two free programs:
 | **KiCad** ([download](https://www.kicad.org/download/)) | Reads the source and plots the Gerber files to compare with. KiCad projects need 10.x. Projects of other tools need 11.0, which is still a [test build](https://downloads.kicad.org/kicad/windows/explore/nightlies) and installs beside 10.x. ODB++ works with either. |
 
 ```
-pip install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip
+pip install "easyeda-conv[node] @ https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip"
 easyeda-conv doctor
 easyeda-conv project.PrjPcb --out new.eprj2 --report report.html
 ```
 
-`doctor` checks each thing a conversion needs and names what is missing.
+`[node]` brings the Node.js that EasyEDA's own importers run under; leave it out if `node` is on your PATH. `doctor` checks each thing a
+conversion needs and names what is missing.
 
 A four-layer Altium project (STM32F407 board, 344 pins) prints this, shortened here:
 
@@ -196,7 +197,7 @@ The sample files, the steps to repeat it and a whole conversation are in [cases/
 ## With makePCB
 
 [makePCB](https://github.com/fireostendere/makePCB) checks a board against manufacturing and routing rules, tidies its tracks and writes
-the edits into a copy of the EasyEDA project. The two programs are independent and meet in files:
+the edits into a copy of the EasyEDA project. It reads them with easyeda-conv's readers, and the two programs meet in files:
 
 ```
 easyeda-conv project.PrjPcb --out board.eprj2                     # any source to EasyEDA Pro
@@ -228,7 +229,7 @@ Bug reports with a file that converts wrong are the most useful thing you can se
 ```
 git clone https://github.com/fireostendere/EasyEDA_conv
 cd EasyEDA_conv
-pip install -e . pytest ruff
+pip install -e ".[node]" pytest ruff
 python -m pytest            # needs neither KiCad nor EasyEDA
 python cases/run.py         # needs both
 ```

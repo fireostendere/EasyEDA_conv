@@ -3,13 +3,16 @@
 import base64
 import gzip
 import json
+import math
+import random
 import re
 import sqlite3
 import zipfile
 
 import pytest
 
-from easyeda_conv.board_reader import read_board
+from easyeda_conv import easyeda_pro
+from easyeda_conv.board_reader import Pad, read_board
 from easyeda_conv.geom import Shape, distance
 from easyeda_conv.schematic_reader import read_schematic
 
@@ -111,7 +114,7 @@ def test_traces_end_on_copper_of_their_net(epro):
     for point in (sig[0].a, sig[-1].b):  # the two free ends lie on R1 pad 2 and on R2's SIG pad on the other side
         assert any(p.net == "SIG" and p.part and distance(Shape((point,)), p.shape) < 0.3 for p in b.pads), point
     arc = [s for s in b.segments if s.net == "GND"]
-    assert all(s.arc and s.layer == 1 for s in arc) and len(arc) == 6
+    assert all(s.arc and s.layer == 1 for s in arc) and len(arc) == 9  # within 0.01 mm of the arc
     assert sum(s.length for s in arc) == pytest.approx(100 * MIL * 3.14159265 / 2, rel=1e-3)
     assert b.stats["arc_segments_as_chords"] == 1 and b.stats["bottom_components"] == 1
 
@@ -395,6 +398,9 @@ def test_a_folder_of_files_reads_as_the_archive(project, tmp_path):
     assert pins(here) == pins(there) and any(pins(there).values())
     here, there = read_board(project), read_board(tmp_path / "three" / "demo.eprj3")
     assert [(p.owner, p.number, p.at) for p in here.pads if p.part] == [(p.owner, p.number, p.at) for p in there.pads if p.part]
+    page = tmp_path / "three" / "sch" / "Main" / "Power.esch2"
+    page.write_text(page.read_text() + "\n")
+    assert read_board(tmp_path / "three" / "demo.eprj3").source_sha256 != there.source_sha256  # a change in any file is another revision
 
 
 def test_copper_fills_and_declared_pairs_are_read(tmp_path):
@@ -603,3 +609,49 @@ def test_a_history_that_cannot_be_followed_is_never_replaced_by_the_old_tables(t
     db.close()
     with pytest.raises(ValueError, match="history"):
         read_board(tmp_path / "odd.eprj2#PCB1")
+
+
+def test_the_runs_of_a_trace_come_head_to_tail_in_any_order_of_the_file(tmp_path):
+    line = lambda x0, y0, x1, y1: ["LINE", "", 0, "SIG", 1, x0, y0, x1, y1, 10, 0]  # noqa: E731
+    laid = [line(530, 510, 900, 510), line(900, 510, 910, 500), line(910, 500, 1200, 500), line(1200, 500, 1200, 700),
+            line(1200, 700, 300, 700), line(1200, 700, 1200, 900)]  # a branch at 1200, 700
+    rest = [r for r in board() if r[0] not in ("LINE", "ARC", "VIA")]
+    seen = []
+    for seed in range(6):
+        rows, dice = list(laid), random.Random(seed)
+        if seed:
+            dice.shuffle(rows)
+            rows = [r[:5] + r[7:9] + r[5:7] + r[9:] if dice.random() < 0.5 else r for r in rows]
+        path = tmp_path / f"{seed}.epro"
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("project.json", json.dumps({"pcbs": {"b1": "PCB1"}, "footprints": {}}))
+            z.writestr("PCB/b1.epcb", text(rest + [[r[0], f"t{i}", *r[2:]] for i, r in enumerate(rows)]))
+            z.writestr("FOOTPRINT/fp-r.efoo", text(R0603))
+            z.writestr("FOOTPRINT/fp-j.efoo", text(HEADER))
+        seen.append(read_board(path).segments)
+    assert all(other == seen[0] for other in seen[1:]) and len({s.trace for s in seen[0]}) == 3
+    assert all(one.trace != two.trace or near(one.b, two.a) for one, two in zip(seen[0], seen[0][1:]))
+
+
+def test_an_arc_is_laid_within_a_hundredth_of_a_millimetre():
+    for radius, count in ((0.5, 12), (2.54, 18), (50.0, 79)):  # small ones by 15 degrees
+        points = easyeda_pro._arc((radius, 0.0), (-radius, 0.0), math.pi)
+        assert len(points) == count + 1 and all(math.dist(p, (0, 0)) == pytest.approx(radius) for p in points)
+        assert radius - min(math.hypot((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(points, points[1:])) < 0.01
+    assert len(easyeda_pro._arc((0.0, 0.0), (0.0, 1e-4), 2 * math.pi)) <= 1001  # nothing real, and no endless list
+
+
+def test_a_distance_is_a_plain_number_and_the_quick_way_gives_the_same():
+    dice = random.Random(1)
+    spot = lambda: (dice.uniform(-3, 3), dice.uniform(-3, 3))  # noqa: E731
+    for _ in range(200):
+        a, b = (Shape(tuple(spot() for _ in range(dice.choice((1, 2)))), dice.uniform(0, 0.5)) for _ in range(2))
+        assert distance(a, b) == pytest.approx(max(0.0, a.bone.distance(b.bone) - a.radius - b.radius), abs=1e-12)
+    square = Shape(((5.0, 0.0), (6.0, 0.0), (6.0, 1.0), (5.0, 1.0)), filled=True)
+    assert type(distance(Shape(((0.0, 0.0),), 0.1), square)) is float and distance(Shape(((0.0, 0.0),), 0.1), square) == pytest.approx(4.9)
+
+
+def test_a_pin_in_a_hole_with_copper_on_one_side_is_no_surface_mount_pad():
+    round_, one_side = Shape(((0.0, 0.0),), 1.0), frozenset({1})
+    assert Pad("J1", "1", "A", one_side, round_, (0.0, 0.0), 0.8).through and Pad("J1", "1", "A", None, round_, (0.0, 0.0), 0.8).through
+    assert not Pad("R1", "1", "A", one_side, round_, (0.0, 0.0)).through and not Pad("via", "", "A", one_side, round_, (0.0, 0.0), 0.3, via=True).through

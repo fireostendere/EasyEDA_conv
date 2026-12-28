@@ -37,12 +37,13 @@
 | **KiCad** ([скачать](https://www.kicad.org/download/)) | Читает исходник и выводит Gerber для сравнения. Для проектов KiCad нужен 10.x. Для остальных программ нужен 11.0, пока это [тестовая сборка](https://downloads.kicad.org/kicad/windows/explore/nightlies), она ставится рядом с 10.x. Для ODB++ подойдёт любой. |
 
 ```
-pip install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip
+pip install "easyeda-conv[node] @ https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip"
 easyeda-conv doctor
 easyeda-conv project.PrjPcb --out new.eprj2 --report report.html
 ```
 
-`doctor` проверяет всё, что нужно для переноса, и называет, чего не хватает.
+`[node]` ставит Node.js, под которым работают импортёры самой EasyEDA; если `node` уже есть в PATH, его можно не указывать. `doctor`
+проверяет всё, что нужно для переноса, и называет, чего не хватает.
 
 Вот что печатается для четырёхслойного проекта Altium (плата с STM32F407, 344 вывода; здесь сокращено):
 
@@ -189,7 +190,7 @@ OpenCode это `~/.config/opencode/skills/`) и попросите:
 ## Вместе с makePCB
 
 [makePCB](https://github.com/fireostendere/makePCB) проверяет плату по правилам производства и трассировки, приводит в порядок дорожки и
-записывает правки в копию проекта EasyEDA. Программы не зависят друг от друга и обмениваются файлами:
+записывает правки в копию проекта EasyEDA. Файлы она читает модулями easyeda-conv, а сами программы обмениваются файлами:
 
 ```
 easyeda-conv project.PrjPcb --out board.eprj2                     # любой исходник в EasyEDA Pro

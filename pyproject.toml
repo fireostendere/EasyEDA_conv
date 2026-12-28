@@ -19,7 +19,10 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
 ]
-dependencies = ["nodejs-wheel-binaries>=22", "olefile>=0.47,<1", "shapely>=2,<3"]
+dependencies = ["olefile>=0.47,<1", "shapely>=2,<3"]
+
+[project.optional-dependencies]
+node = ["nodejs-wheel-binaries>=22"]  # EasyEDA's importers run under it; reading a file needs none
 
 [project.scripts]
 easyeda-conv = "easyeda_conv.cli:main"

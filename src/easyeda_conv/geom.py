@@ -232,7 +232,11 @@ def rectangle(box: Box) -> Shape:
 
 def distance(a: Shape, b: Shape) -> float:
     """Gap between two shapes in mm; 0 when they touch, cross or one holds the other."""
-    return max(0.0, shapely.distance(a.bone, b.bone) - a.radius - b.radius)
+    if len(a.points) <= 2 and len(b.points) <= 2:  # tracks, vias and round pads, most of a board: quicker without shapely
+        gap = segment_distance(a.points[0], a.points[-1], b.points[0], b.points[-1])
+    else:
+        gap = float(shapely.distance(a.bone, b.bone))  # a plain number: json knows none of numpy's
+    return max(0.0, gap - a.radius - b.radius)
 
 
 def nearest_point(a: Shape, b: Shape) -> Point:
