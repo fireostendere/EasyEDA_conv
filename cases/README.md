@@ -33,3 +33,5 @@ python cases/run.py --projects --own   # 同时检查编辑器自带导入功能
 | `odb-wolv` | wolvwatch/wolv，`Hardware/SmartWatch/output/ODB` | `818b1b9c7944c09158579de924da8713d8dc9c17` |
 
 `imported` 使用 KiCad 自带的示例工程；如果安装 KiCad 时没有选择示例，该案例会跳过。
+
+AI 助手用同一批工程完成两个任务的运行记录：[agent](agent/README.md)。

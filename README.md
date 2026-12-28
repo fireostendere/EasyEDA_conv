@@ -52,6 +52,20 @@ easyeda-conv new.eprj3 --out kicad/                   # 反向：嘉立创EDA工
 
 退出码：`0` 一致；`2` 拒绝，没有写出任何文件；`3` 工程已写出（或已检查），但有不一致，报告中逐项列出。`--report` 可以输出 `.html`（中英双语，带每层图片）或 `.json`（用于 CI）。
 
+## 交给 AI 助手
+
+转换和比对都由程序完成，不接入大模型也能完整使用。大模型是可选的：它听懂用户的话，自己运行命令，再把报告讲清楚；工程是否一致，始终由程序判断。
+
+把 [`skills/easyeda-conv`](skills/easyeda-conv/SKILL.md) 文件夹放进 Agent 的 Skill 目录（OpenCode 是 `~/.config/opencode/skills/`），然后直接说：
+
+> 把 altium 文件夹里的工程转成嘉立创EDA工程，并告诉我能不能放心用。
+
+| 模型 | Agent | 转换一个 Altium 工程 | 检查一个走线被移动 0.1 mm 的工程 |
+|---|---|---|---|
+| DeepSeek V4.1 Flash（免费版） | OpenCode 2.2.5 | 4 / 4 次正确：一致，但有 4 条间距规则没有迁移 | 4 / 4 次正确：不能直接打样，指出网络、层和移动量 |
+
+样例、预期结果、复现步骤和一次完整的对话：[cases/agent](cases/agent/README.md)。
+
 ## 支持的来源格式
 
 <!-- formats -->

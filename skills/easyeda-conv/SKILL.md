@@ -46,6 +46,8 @@ easyeda-conv 源文件... --check 已有工程.eprj2 --report check.json --repor
 | 2 | 拒绝，没有写出文件 | 转述 `ERROR` 后的原因，不要声称已完成 |
 | 3 | 工程已写出或已检查，但有不一致 | 逐条转述 `DIFFERS`，由用户决定是否使用 |
 
+Windows PowerShell 5.1 中，命令末尾加 `; exit $LASTEXITCODE`，否则 2 和 3 都会变成 1；读报告用 `Get-Content -Raw -Encoding UTF8`，否则中文会变成乱码。
+
 再看 `report.json`：
 
 - `compared`：逐项比对过的对象数量。
