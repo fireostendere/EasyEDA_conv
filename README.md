@@ -146,7 +146,7 @@ import's mistake, but it is worth a look before you order. A shift of the whole 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
   S[Source project] -->|KiCad's importers| K[KiCad project]
   O[ODB++] -->|read by easyeda-conv| K
   K -->|EasyEDA's own conversion engine| D[Draft]

@@ -139,7 +139,7 @@ easyeda-conv new.eprj3 --out kicad/                   # обратно: из Eas
 ## Как это устроено
 
 ```mermaid
-flowchart LR
+flowchart TD
   S[Исходный проект] -->|импорт KiCad| K[Проект KiCad]
   O[ODB++] -->|читает easyeda-conv| K
   K -->|собственный конвертер EasyEDA| D[Черновик]
