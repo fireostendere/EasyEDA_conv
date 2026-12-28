@@ -114,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
                         "copper poured, and checked by the editor); for an EasyEDA project, the new folder of the KiCad project")
     parser.add_argument("--title", help="the project's name (default: the name of --out)")
     parser.add_argument("--report", type=Path, action="append", default=[], help="write what was compared and changed: .html with pictures, or .json")
+    parser.add_argument("--lang", choices=("en", "zh"), default="en", help="the language of the .html report: en (default), or zh with the English beside it")
     parser.add_argument("--no-proof", action="store_true", help="leave out the comparison of the Gerber files, which opens the editor's hidden window")
     parser.add_argument("--editor", help="path of easyeda-pro or lceda-pro (default: on PATH, then where it is usually installed)")
     parser.add_argument("--kicad-cli", help="path of kicad-cli (default: on PATH, then the newest that fits)")
@@ -129,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     for file in args.report:
-        file.write_text(report.page(made) if file.suffix.lower() == ".html" else
+        file.write_text(report.page(made, args.lang) if file.suffix.lower() == ".html" else
                         json.dumps(made, ensure_ascii=False, indent=1, default=lambda layer: layer.facts()) + "\n", encoding="utf-8")
     print("\n".join(report.lines(made)))
     return DIFFERS if made.get("differs") or any(not layer.off.same for layer in made.get("proof") or ()) else 0

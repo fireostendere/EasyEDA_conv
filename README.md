@@ -1,211 +1,243 @@
-# EDA工程迁移器：多格式转嘉立创EDA并自证一致
+<h1 align="center">easyeda-conv</h1>
 
-[English](README.en.md) · [验收案例](cases/README.md) · [公开工程实测结果](docs/results.md)
+<p align="center">
+  <b>Convert PCB projects from Altium, KiCad, Eagle, PADS, OrCAD/Allegro and others to EasyEDA Pro.<br>
+  Every conversion is checked against its source, down to the Gerber files.</b>
+</p>
 
-把 Altium、KiCad、Eagle、PADS、OrCAD/Allegro 等工程转成嘉立创EDA专业版工程，原理图和 PCB 一起转；其他工具的 PCB 可以通过它们导出的 ODB++ 转换。**每次都证明没有搬错**：
+<p align="center">
+  <a href="https://github.com/fireostendere/EasyEDA_conv/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/fireostendere/EasyEDA_conv/actions/workflows/test.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="pyproject.toml"><img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-3776AB"></a>
+  <img alt="Platform: Windows and WSL" src="https://img.shields.io/badge/platform-Windows%20%7C%20WSL-555">
+</p>
 
-- **读回比对**：写出的工程重新读回，网络、引脚、焊盘、走线、过孔、孔、丝印逐项与源工程比对。有一处不同就不输出文件。
-- **Gerber 自证**：源工程由 KiCad 导出 Gerber，迁移后的工程由嘉立创EDA自己导出 Gerber，两套生产文件逐层按面积对比。
-- **DRC 归因**：在编辑器里铺铜并运行 DRC，把源工程本来就断开的网络和迁移后才断开的网络分开列出。
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ru.md">Русский</a>
+</p>
 
-![一次迁移的报告](docs/report.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/proof-dark.png">
+  <img alt="The top copper of one board three times: from the Altium source, from the converted EasyEDA project, and the two laid over each other without a difference" src="docs/proof-light.png">
+</picture>
 
-## 解决什么问题
+<p align="center"><sub>An Altium project from <a href="cases/README.md">the example cases</a>. Poured copper is left out: each program pours by its own rules.</sub></p>
 
-编辑器自带的导入会打开文件，但不会告诉你哪里搬错了。一个可以自己复现的例子：KiCad 10 自带示例 `ecc83-pp` 用自带导入迁移后，PCB 完全正确，原理图上两个 `PWR_FLAG` 却被并成一个网络，电源与 GND 短接。
+An importer opens your file. It does not tell you what it got wrong. easyeda-conv moves schematic and board together and then proves
+the result in three ways:
+
+- **Read back.** The written project is read again and compared with the source: nets, pins, pads, tracks, vias, holes, silkscreen. If
+  anything differs, no file is written.
+- **Gerber against Gerber.** KiCad plots the source, EasyEDA plots the result, and the two sets are compared layer by layer, by area.
+- **DRC with a memory.** The board is poured and checked in EasyEDA. Nets that were already open in the source are listed apart from
+  nets that opened on the way.
+
+It also works in the other direction, from EasyEDA Pro to KiCad, and `--check` audits an EasyEDA project that some other tool made.
+
+## Quick start
+
+You need Windows 10 or 11, Python 3.11 or newer, and two free programs:
+
+| Program | What it does here |
+|---|---|
+| **EasyEDA Pro 4.x**, desktop client ([international](https://easyeda.com/page/download), [Chinese edition](https://lceda.cn/page/download)) | Imports, pours copper, runs the DRC and plots the Gerber files through its own command line. No window opens, no extension is needed. |
+| **KiCad** ([download](https://www.kicad.org/download/)) | Reads the source and plots the Gerber files to compare with. KiCad projects need 10.x. Projects of other tools need 11.0, which is still a [test build](https://downloads.kicad.org/kicad/windows/explore/nightlies) and installs beside 10.x. ODB++ works with either. |
 
 ```
-> easyeda-conv ecc83-pp.kicad_pcb --check 自带导入的结果.epro2
+pip install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip
+easyeda-conv doctor
+easyeda-conv project.PrjPcb --out new.eprj2 --report report.html
+```
+
+`doctor` checks each thing a conversion needs and names what is missing.
+
+A four-layer Altium project (STM32F407 board, 344 pins) prints this, shortened here:
+
+```
+written   new.eprj2
+compared  344 pins, 349 pads, 1835 tracks, 9 arcs, 140 vias, 3 pours, 1 outline, 18 holes, ... : all equal
+Gerber    12 of 12 layers agree within 0.001 mm
+EasyEDA   0 DRC errors
+changed   the clearance rule KeepoutOvRide: ... EasyEDA has no such rule
+changed   pours keep 0.3048, 0.508 mm: all pour by 0.3048 mm
+...
+```
+
+## Usage
+
+```
+easyeda-conv board.kicad_pcb --out new.eprj3          # a project as a folder of files, good for Git
+easyeda-conv board.brd board.sch --out new.epro2      # an archive to import by hand
+easyeda-conv job.tgz --out new.eprj2                  # ODB++ from any tool: a folder, .zip or .tgz
+easyeda-conv board.brd --check other.eprj2            # convert nothing, check an existing project
+easyeda-conv new.eprj3 --out kicad/                   # the way back: EasyEDA Pro to KiCad
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The project matches its source. |
+| `2` | Refused. The reason is printed and no project is written. |
+| `3` | Written (or checked), but something differs. The report names it. |
+
+`--report` writes `.html` with a picture of every layer ([example](docs/report.png)), or `.json` for CI. Add `--lang zh` for a Chinese page. The source files are
+never changed.
+
+### Why `--check` exists
+
+KiCad ships a demo called `ecc83-pp`. Brought in by the editor's own import, its board is perfect, while on the schematic two
+`PWR_FLAG` symbols have become one net and the supply is shorted to ground:
+
+```
+> easyeda-conv ecc83-pp.kicad_pcb --check made-by-the-editor.epro2
   DIFFERS   sheets: 3 pins differ, such as C1.1: 'Net-(P3-P1)' in the source, 'GND' here
   Gerber    10 of 10 layers agree within 0.001 mm
   exit 3
 ```
 
-`--check` 可以检查任何方式得到的嘉立创EDA工程：自带导入、其他工具、手工修改都可以。
+And this is a single track that someone moved by 0.1 mm:
 
-## 三步开始
+![From the report of --check, the place enlarged: the track is red where it was and green where it is now](docs/report-moved.png)
 
-需要 Windows 10/11、Python 3.11 以上，以及：
+## Supported formats
 
-| 软件 | 作用 |
-|---|---|
-| 嘉立创EDA专业版 4.x 客户端（[下载](https://lceda.cn/page/download)） | 用它自带的命令行导入、铺铜、DRC、导出 Gerber；全程无窗口，不需要插件 |
-| KiCad（[下载](https://www.kicad.org/download/)） | 读取源工程，并导出作对照的 Gerber。KiCad 工程用 10.x；ODB++ 用 10.x 或 11.0 均可；其他工具的工程需要 11.0（目前是[测试版](https://downloads.kicad.org/kicad/windows/explore/nightlies)，可以与 10.x 并存） |
+Tried on 175 public projects, each pinned to a commit and a checksum:
 
-```
-pip install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip
-easyeda-conv doctor
-easyeda-conv 工程.PrjPcb --out 新工程.eprj2 --report 报告.html
-```
-
-`doctor` 会逐项检查环境，缺什么就说什么。没有 Python 也可以用 [uv](https://docs.astral.sh/uv/)：`uv tool install https://github.com/fireostendere/EasyEDA_conv/archive/refs/heads/main.zip`。
-
-常用命令：
-
-```
-easyeda-conv board.kicad_pcb --out new.eprj3          # 文件夹形式的工程，适合 Git
-easyeda-conv board.brd board.sch --out new.epro2      # 用于导入的压缩包
-easyeda-conv job.tgz --out new.eprj2                  # 任何工具导出的 ODB++：文件夹、.zip 或 .tgz
-easyeda-conv board.brd --check other.eprj2            # 不转换，只检查已有的工程
-easyeda-conv new.eprj3 --out kicad/                   # 反向：嘉立创EDA工程转成 KiCad 工程
-```
-
-退出码：`0` 一致；`2` 拒绝，没有写出任何文件；`3` 工程已写出（或已检查），但有不一致，报告中逐项列出。`--report` 可以输出 `.html`（中英双语，带每层图片）或 `.json`（用于 CI）。
-
-## 交给 AI 助手
-
-转换和比对都由程序完成，不接入大模型也能完整使用。大模型是可选的：它听懂用户的话，自己运行命令，再把报告讲清楚；工程是否一致，始终由程序判断。
-
-把 [`skills/easyeda-conv`](skills/easyeda-conv/SKILL.md) 文件夹放进 Agent 的 Skill 目录（OpenCode 是 `~/.config/opencode/skills/`），然后直接说：
-
-> 把 altium 文件夹里的工程转成嘉立创EDA工程，并告诉我能不能放心用。
-
-| 模型 | Agent | 转换一个 Altium 工程 | 检查一个走线被移动 0.1 mm 的工程 |
-|---|---|---|---|
-| DeepSeek V4.1 Flash（免费版） | OpenCode 2.2.5 | 4 / 4 次正确：一致，但有 4 条间距规则没有迁移 | 4 / 4 次正确：不能直接打样，指出网络、层和移动量 |
-
-样例、预期结果、复现步骤和一次完整的对话：[cases/agent](cases/agent/README.md)。
-
-## 支持的来源格式
-
-<!-- formats -->
-
-| 来源 | 文件 | 原理图 | PCB | 实测公开工程 | 已转换 | Gerber 每层一致 / 可比的工程 |
-| --- | --- | --- | --- | --- | --- | --- |
-| KiCad 5–11 | `.kicad_pcb` + `.kicad_sch` | ✓ | ✓ | 18 | 18 | 18/18 |
-| Altium Designer | `.PrjPcb`，或 `.PcbDoc` + `.SchDoc` | ✓ | ✓ | 25 | 25 | 25/25 |
-| Eagle | `.brd` + `.sch` | ✓ | ✓ | 31 | 31 | 31/31 |
-| PADS | `.asc` + `.txt` | ✓ | ✓ | 6 | 6 | 6/6 |
-| OrCAD / Allegro | `.dsn`，`.brd` | ✓ | ✓ | 7 | 7 | 6/6 |
-| DipTrace | `.dip` + `.dch` | ✓ | ✓ | 4 | 3 | 3/3 |
-| CADSTAR | `.cpa` + `.csa` | ✓ | ✓ | 2 | 2 | 2/2 |
+| Source | Files | Schematic | Board | Projects | Converted | All Gerber layers the same |
+|---|---|:---:|:---:|---:|---:|---:|
+| KiCad 5–11 | `.kicad_pcb` + `.kicad_sch` | ✓ | ✓ | 18 | 18 | 18 / 18 |
+| Altium Designer | `.PrjPcb`, or `.PcbDoc` + `.SchDoc` | ✓ | ✓ | 25 | 25 | 25 / 25 |
+| Eagle | `.brd` + `.sch` | ✓ | ✓ | 31 | 31 | 31 / 31 |
+| PADS | `.asc` + `.txt` | ✓ | ✓ | 6 | 6 | 6 / 6 |
+| OrCAD / Allegro | `.dsn`, `.brd` | ✓ | ✓ | 7 | 7 | 6 / 6 |
+| DipTrace | `.dip` + `.dch` | ✓ | ✓ | 4 | 3 | 3 / 3 |
+| CADSTAR | `.cpa` + `.csa` | ✓ | ✓ | 2 | 2 | 2 / 2 |
 | P-CAD | `.pcb` + `.sch` | ✓ | ✓ | 1 | 1 | – |
-| gEDA / Lepton | `.pcb` + `.sch` | ✓ | ✓ | 3 | 3 | 3/3 |
-| Sprint-Layout | `.lay6` | – | ✓ | 6 | 6 | 6/6 |
-| Fabmaster | `.txt`、`.fab` | – | ✓ | 1 | 1 | 1/1 |
-| Protel Autotrax | `.pcb` | – | ✓ | 2 | 2 | 2/2 |
-| **ODB++（任何能导出它的工具）** | 文件夹、`.zip`、`.tgz` | – | ✓ | 69 | 66 | 66/66 |
-| **合计** |  |  |  | **175** | **171** | **169/169** |
+| gEDA / Lepton | `.pcb` + `.sch` | ✓ | ✓ | 3 | 3 | 3 / 3 |
+| Sprint-Layout | `.lay6` | – | ✓ | 6 | 6 | 6 / 6 |
+| Fabmaster | `.txt`, `.fab` | – | ✓ | 1 | 1 | 1 / 1 |
+| Protel Autotrax | `.pcb` | – | ✓ | 2 | 2 | 2 / 2 |
+| **ODB++** from any tool that exports it | folder, `.zip`, `.tgz` | – | ✓ | 69 | 66 | 66 / 66 |
+| **Total** | | | | **175** | **171** | **169 / 169** |
 
+The last column counts projects that have layers to compare; two have none. Your tool is not on the list? Export ODB++ from it.
 
-<!-- /formats -->
+## Results
 
-## 目标验收表
+Measured on 2026-12-26 at `949c882`, one project again at `a38bd4c`:
 
-<!-- acceptance -->
+- 776,527 objects of 171 projects read back equal to their source.
+- 1864 of 1864 Gerber layers agree within 0.02 mm.
+- One project has nets that opened on the way. The report lists them.
+- The 4 projects that did not convert were refused with a reason: three ODB++ jobs without copper or nets, and one DipTrace schematic
+  that KiCad's importer reads with connections missing.
 
-| 目标 | 验收标准 | 验证方法 | 结果（2026-12-26，`949c882`；1 个工程用 `a38bd4c` 重测） |
-|---|---|---|---|
-| 多格式迁移 | 主流 EDA 的公开工程可以转换，原理图与 PCB 一起 | `python cases/run.py --projects` | 175 个公开工程中 171 个完成转换；未转换的逐个说明原因 |
-| 读回一致 | 输出的工程与源工程逐项相同，否则不输出 | 同上，每次转换自动执行 | 171 个工程共 776,527 个对象全部一致 |
-| Gerber 自证 | 两套 EDA 的生产文件逐层相差不超过 0.02 mm | 同上 | 1864 / 1864 层一致；169 / 169 个工程全部层一致（另外 2 个没有可比的层：只有原理图，或没有板框和焊盘） |
-| DRC 归因 | 迁移后才断开的网络单独列出 | 同上，`OPEN_ONLY_HERE` | 1 个工程有这样的网络，已在报告中列出 |
-| 异常输入 | 损坏的文件：说明原因，退出码 2，不留下文件 | `python cases/run.py broken` | 通过 |
-| 发现错误 | 一条走线移动 0.1 mm：指出层和对象，退出码 3 | `python cases/run.py moved` | 通过 |
-| 检查他人的结果 | 自带导入把电源与 GND 短接：`--check` 报告，退出码 3 | `python cases/run.py imported` | 通过 |
-| 双向 | 嘉立创EDA工程转回 KiCad 并一致 | `python cases/run.py back` | 通过 |
-| 未见过的输入 | 版本冻结后首次运行的 ODB++，结果原样公布 | [docs/results.md](docs/results.md) | 首次 29 / 38 个全部层一致；修正后，含铜层的 35 个全部一致 |
+The editor's own import, with its default settings and checked by the same `--check`:
 
-8 个案例的输入文件都在仓库中：[cases](cases/README.md)。
+| Source | Projects | Import gives no project to check | Import: every layer the same | Import: copper and holes the same | Import: pins on another net | **easyeda-conv: every layer the same** |
+|---|---:|---:|---:|---:|---:|---:|
+| KiCad | 18 | 0 | 5 | 16 | 10 | **18** |
+| Altium | 25 | 0 | 0 | 20 | 1 | **25** |
+| Eagle | 28 | 6 | 0 | 6 | 9 | **28** |
 
-![检查出一条被移动 0.1 mm 的走线](docs/report-moved.png)
+For KiCad the source itself is the reference. For Altium and Eagle it is what KiCad 11 reads, so a difference there is not always the
+import's mistake, but it is worth a look before you order. A shift of the whole board is not counted. Every project has its row in
+[docs/results.md](docs/results.md), and the eight cases you can run yourself are in [cases](cases/README.md).
 
-<!-- /acceptance -->
-
-## 与编辑器自带导入的对比
-
-<!-- own -->
-
-用编辑器菜单的默认设置导入同一批工程，再用 `--check` 检查。整块 PCB 的平移和坐标原点不算差异。
-
-| 来源 | 工程 | 自带导入：无法得到可检查的工程 | 自带导入：每层一致 | 自带导入：铜层与孔一致 | 自带导入：原理图有引脚网络不同 | **本工具：每层一致** |
-| --- | --- | --- | --- | --- | --- | --- |
-| KiCad | 18 | 0 | 5 | 16 | 10 | 18 |
-| Altium | 25 | 0 | 0 | 20 | 1 | 25 |
-| Eagle | 28 | 6 | 0 | 6 | 9 | 28 |
-
-
-KiCad 工程以源工程本身为参考；Altium 和 Eagle 以 KiCad 11 读取的结果为参考，因此“不同”不一定是自带导入的错误，但下单前值得逐处确认。本工具的初稿同样来自编辑器的转换引擎：它完成了大部分工作，本工具负责检查和修正其余部分。每个工程的明细见 [docs/results.md](docs/results.md)。
-
-<!-- /own -->
-
-## 工作原理
+## How it works
 
 ```mermaid
 flowchart LR
-  S[源工程] -->|KiCad 导入器| K[KiCad 工程]
-  O[ODB++] -->|本工具读取| K
-  K -->|编辑器自带转换引擎| D[初稿]
-  K -->|本工具读取| F[事实：网络、焊盘、走线、规则…]
-  D -->|按事实修正、补全| P[嘉立创EDA工程]
-  P -->|重新读回| C{与事实一致？}
-  C -->|否| X[拒绝输出]
-  C -->|是| E[编辑器：铺铜、DRC、导出 Gerber]
-  K -->|KiCad 导出 Gerber| G{逐层对比}
+  S[Source project] -->|KiCad's importers| K[KiCad project]
+  O[ODB++] -->|read by easyeda-conv| K
+  K -->|EasyEDA's own conversion engine| D[Draft]
+  K -->|read by easyeda-conv| F[Facts: nets, pads, tracks, rules]
+  D -->|corrected by the facts| P[EasyEDA project]
+  P -->|read again| C{Same as the facts?}
+  C -->|no| X[Refused]
+  C -->|yes| E[EasyEDA: pour, DRC, Gerber]
+  K -->|KiCad plots Gerber| G{Layer by layer}
   E --> G
-  G --> R[工程 + 报告]
+  G --> R[Project + report]
 ```
 
-初稿由编辑器自带的转换引擎生成，这样得到的对象与手工导入时相同；本工具再按源文件逐项修正它读错或丢掉的内容，例如过孔盖油、钢网开窗、盲埋孔的层、内层无盘、逐层不同的焊盘、自定义字形的丝印、规则表。Altium 的间距规则（按铜的种类、网络、网络类）和 Eagle 的设计规则由本工具直接从原文件读取，因为 KiCad 的导入器只取一个数。
+EasyEDA's own conversion engine makes the draft, so the objects are the ones a manual import would give you. easyeda-conv then goes by
+the source file and corrects what the engine misread or dropped: tented vias, stencil openings, the layers of blind and buried vias,
+pads without inner lands, silkscreen shapes, rule tables. Clearance rules of Altium (by kind of copper, net and net class) and design
+rules of Eagle are read from the source file itself, because KiCad's importer keeps a single number of them.
 
-KiCad 没有 ODB++ 导入器，ODB++ 由本工具自己读取：层叠、焊盘符号、网络、器件与引脚、钻孔、铣槽、板框，以及以负片绘制的电源层（板框减去图形）。ODB++ 里没有原理图，也没有设计规则：板上实际的最小间距小于嘉立创EDA默认值时，按实际值写入规则。
+KiCad has no importer for ODB++, so easyeda-conv reads those jobs itself: layer stack, pad symbols, nets, parts and pins, drills, milled
+slots, outline, and planes drawn in the negative. A job holds poured copper but not the settings of the pours, so the copper comes in as
+fixed areas of the same shape.
 
-铺铜由嘉立创EDA按同一套规则重新计算，因此不参与逐层对比；它是否把该连的都连上，由 DRC 与源工程的连接关系比对得出。ODB++ 只有铺好的铜皮，没有铺铜设置，所以铜皮按原形状作为填充区写入，并且参与逐层对比；之后移动走线时它不会自动避让。如果编辑器的铺铜没有连上某个焊盘，而源工程连上了，工具会补一小段走线并写进报告。
+EasyEDA pours the copper anew by the same rules. Pours are therefore left out of the layer comparison, and the DRC tells whether they
+join what they should. Where a pour leaves a pad open that the source had joined, a short track is added and named in the report.
 
-## 嘉立创EDA 接入
+Everything on EasyEDA's side goes through the command line that ships with EasyEDA Pro 4 (`open --headless`, `invoke` and the `eda.*`
+API). There is no mouse automation and no bridge extension. Tested with 4.1.128 (international) and 4.1.140 (Chinese edition).
 
-全部通过专业版 4.x 自带的命令行（`lceda-pro` / `easyeda-pro`）完成，不模拟鼠标，不需要 Bridge 插件：
+## With an AI agent
 
-| 步骤 | 接口 |
+The program converts and compares on its own and needs no language model. An agent is an option on top: it takes a request in plain
+words, runs the command and explains the report. Copy [`skills/easyeda-conv`](skills/easyeda-conv/SKILL.md) into your agent's skills
+folder (for OpenCode `~/.config/opencode/skills/`) and ask:
+
+> Convert the project in the altium folder to EasyEDA and tell me whether I can rely on it.
+
+Tried with the free DeepSeek V4.1 Flash in OpenCode, two tasks in each of five runs (four in Chinese, one in English):
+
+| Task | Right answers |
 |---|---|
-| 打开无窗口会话 | `open --headless`、`session`、`invoke` |
-| 导入工程、保存 | `eda.sys_FileManager.importProjectByProjectFile`、`eda.pcb_Document.save` |
-| 铺铜与 DRC | `eda.pcb_PrimitivePour`、`eda.pcb_Drc.check` |
-| 网表 | `eda.sch_Netlist.getNetlist` |
-| 生产文件 | `eda.pcb_ManufactureData.getGerberFile` |
-| 工程文件 | 直接读写 `.eprj3`、`.eprj2`、`.epro2` |
+| Convert an Altium project and say whether to rely on it | 5 of 5: it matches, but four clearance rules did not come along |
+| Check a project in which one track had been moved by 0.1 mm, without being told | 5 of 5: do not order it, with the net, the layer and the offset |
 
-国内版 4.1.140 与国际版 4.1.128 均已实测。
+The sample files, the steps to repeat it and a whole conversation are in [cases/agent](cases/agent/README.md).
 
-## 与 makePCB 配合
+## With makePCB
 
-[makePCB](https://github.com/fireostendere/makePCB) 按制造与布线规则检查 PCB，整理走线，并把修改写回嘉立创EDA工程的副本。两个程序互不依赖，只通过文件配合：
+[makePCB](https://github.com/fireostendere/makePCB) checks a board against manufacturing and routing rules, tidies its tracks and writes
+the edits into a copy of the EasyEDA project. The two programs are independent and meet in files:
 
 ```
-easyeda-conv 工程.PrjPcb --out board.eprj2                        # 本工具：其他工具的工程转嘉立创EDA
-makepcb board.eprj2                                               # makePCB：逐项检查
-makepcb-cleanup board.eprj2 --out plan.json                       # makePCB：走线整理方案
-makepcb-easyeda-apply board.eprj2 plan.json --out edited.eprj2    # makePCB：写入工程副本
-easyeda-conv edited.eprj2 --out kicad/                            # 需要时，再由本工具转成 KiCad 工程
+easyeda-conv project.PrjPcb --out board.eprj2                     # any source to EasyEDA Pro
+makepcb board.eprj2                                               # the checks
+makepcb-cleanup board.eprj2 --out plan.json                       # a proposal for the tracks
+makepcb-easyeda-apply board.eprj2 plan.json --out edited.eprj2    # written into a copy
+easyeda-conv edited.eprj2 --out kicad/                            # and on to KiCad, if you want
 ```
 
-请使用 `.eprj2`：其中的铺铜已由编辑器完成。
+Use `.eprj2` here: its copper has been poured by the editor.
 
-## 已知限制
+## Limitations
 
-- 铺铜按嘉立创EDA的规则重新计算，形状与源工程不会完全相同（ODB++ 除外）。
-- 文字使用嘉立创EDA的字体，不参与逐层对比；位置和内容会保留。
-- 嘉立创EDA没有对应概念的规则（例如只针对某个器件或某一层的间距）会列在报告的“转换中的改动”里。
-- 极少数由铺铜形成的连接，在嘉立创EDA重新铺铜后会断开；报告会在 `OPEN_ONLY_HERE` 中列出这些网络。
-- ODB++ 只有 PCB：没有原理图和设计规则；阻焊、钢网开窗的圆角与源文件最多相差 0.05 mm。
-- 其他工具的工程由 KiCad 11 的导入器读取；它读错的内容，本工具无法发现。
-- 命令行版 KiCad 11 目前是测试版，偶尔会崩溃，本工具会自动重试。
+- Poured copper is EasyEDA's own and will not have exactly the source's shape. ODB++ is the exception: its copper keeps the shape, but
+  does not flow around what you move later.
+- Texts are set in EasyEDA's font and are not compared by layer. Their place and content are kept.
+- Rules that EasyEDA has no equivalent for, such as a clearance for one part only, are listed in the report.
+- In rare cases a connection made by a pour is lost when EasyEDA pours again. The report lists such nets under `OPEN_ONLY_HERE`.
+- ODB++ holds a board without schematic and rules. Rounded corners of mask and stencil openings may differ by up to 0.05 mm.
+- Projects of other tools are read by KiCad 11's importers. What they misread cannot be found here.
+- The command line of the KiCad 11 test build crashes now and then; easyeda-conv runs it again.
 
-## 开发
+Look over the poured copper and the texts in the editor before you order a board.
+
+## Contributing
+
+Bug reports with a file that converts wrong are the most useful thing you can send. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```
-pip install -e . pytest
-python -m pytest            # 不需要 KiCad 和编辑器
-python cases/run.py         # 需要两者
+git clone https://github.com/fireostendere/EasyEDA_conv
+cd EasyEDA_conv
+pip install -e . pytest ruff
+python -m pytest            # needs neither KiCad nor EasyEDA
+python cases/run.py         # needs both
 ```
 
-## 来源声明
+## License and credits
 
-本仓库新建于 2026-12-25。最初的提交来自作者本人的开源项目 [makePCB](https://github.com/fireostendere/makePCB)（Apache-2.0），保留真实日期：
+easyeda-conv is licensed under [Apache-2.0](LICENSE). The example projects in [`cases`](cases/README.md) belong to their authors and keep
+their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-- 嘉立创EDA专业版读取器、KiCad 和 DipTrace 转换器写于 2026-12-21 至 2026-12-23；
-- `geom.py`、`text.py`、`xml_load.py`、`board_reader.py`、`schematic_reader.py` 是该项目较早的基础代码，写于 2026-11-28 以后，在一次提交中从 makePCB 的 `f294629` 带入。
+The first commits come from the author's own [makePCB](https://github.com/fireostendere/makePCB) (Apache-2.0) and keep their real dates.
 
-此后的全部内容都在本仓库完成：Altium、Eagle、PADS、Allegro、Sprint-Layout 等格式，Gerber 自证，`--check`，规则读取，报告，验收案例。
-
-许可证：[Apache-2.0](LICENSE)
+This is an independent project. It is not affiliated with or endorsed by EasyEDA, JLCPCB, KiCad, Altium, Autodesk or any other vendor
+named here. All product names are trademarks of their owners.
