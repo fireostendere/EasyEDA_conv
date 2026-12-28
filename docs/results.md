@@ -8,8 +8,9 @@ python cases/run.py --projects --own
 ```
 
 Each row comes from one command: convert, read back and compare, compare the Gerber files of both programs layer by layer (tolerance
-0.02 mm), run the editor's DRC. 171 of 175 projects convert, and 1864 of 1864 layers agree. Two projects have no layers to compare
-(sheets alone, or a board without an outline and pads). Poured copper and texts are not part of the layer comparison.
+0.02 mm; 0.05 mm for the mask and stencil openings of ODB++, whose corners EasyEDA rounds), run the editor's DRC. 171 of 175 projects
+convert, and 1864 of 1864 layers agree: 1793 within 0.02 mm, and 71 solder mask layers from ODB++ within 0.05 mm. Two projects have no
+layers to compare (sheets alone, or a board without an outline and pads). Poured copper and texts are not part of the layer comparison.
 
 `odb-quench_fmc_dac` was measured again with `a38bd4c`. In `949c882` its bottom layer lacked an area of copper (exit code 3): rounding
 had left two corners of a hole in it, and the editor leaves such an area out of its Gerber files. No other project here has such a
