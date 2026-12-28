@@ -126,7 +126,8 @@ The last column counts projects that have layers to compare; two have none. Your
 Measured on 2026-12-26 at `949c882`, one project again at `a38bd4c`:
 
 - 776,527 objects of 171 projects read back equal to their source.
-- 1864 of 1864 Gerber layers agree within 0.02 mm.
+- 1864 of 1864 Gerber layers agree: 1793 within 0.02 mm, and 71 solder mask layers from ODB++ within 0.05 mm, because EasyEDA rounds the
+  corners of their openings.
 - One project has nets that opened on the way. The report lists them.
 - The 4 projects that did not convert were refused with a reason: three ODB++ jobs without copper or nets, and one DipTrace schematic
   that KiCad's importer reads with connections missing.
