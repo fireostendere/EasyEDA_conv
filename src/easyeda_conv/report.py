@@ -1,4 +1,4 @@
-"""What a conversion says of itself, as one HTML file without scripts, in Chinese and English."""
+"""What a conversion says of itself, as one HTML file without scripts, in English or in Chinese with the English beside it."""
 
 from __future__ import annotations
 
@@ -48,47 +48,51 @@ def _row(cells: Iterable[Any], tag: str = "td") -> str:
                             for i, c in enumerate(cells)) + "</tr>"
 
 
-def _list(lines: Iterable[str]) -> str:
-    """The lines in Chinese, each with its own words below."""
+def _list(lines: Iterable[str], chinese: bool) -> str:
+    """The lines; in Chinese, each has its own words below."""
     return "<ul>" + "".join(f"<li>{html.escape(said)}{f'<br><small>{html.escape(line)}</small>' if said != line else ''}</li>"
-                            for line, said in ((line, sentence(line)) for line in lines)) + "</ul>"
+                            for line, said in ((line, sentence(line) if chinese else line) for line in lines)) + "</ul>"
 
 
-def page(report: dict[str, Any]) -> str:
+def page(report: dict[str, Any], lang: str = "en") -> str:
     """The report of a conversion as a page."""
+    zh = lang == "zh"
+    say = lambda english, chinese: f"{chinese} / {english}" if zh else english  # noqa: E731
+    head = lambda english, chinese: f"<h2>{chinese} <small>{english}</small></h2>" if zh else f"<h2>{english}</h2>"  # noqa: E731
+    name = lambda text: html.escape(word(text) if zh else text)  # noqa: E731
     layers: list[Layer] = report.get("proof") or []
     off, differs = [layer.name for layer in layers if not layer.off.same], report.get("differs") or []
     parts = [f"<h1>{html.escape(report['title'])}</h1>",
              f"<p class=soft>{html.escape(' + '.join(report['source']['files']))} → <code>{html.escape(report.get('written') or report['checked'])}</code><br>"
              f"sha256 <code>{report['sha256']}</code><br>{html.escape(', '.join(report['made_with']))}</p>"]
     if off:
-        parts.append(f"<p class='verdict bad'>有 {len(off)} 层与源工程不一致 / {len(off)} layers differ from the source: {html.escape(', '.join(off))}</p>")
+        parts.append(f"<p class='verdict bad'>{say(f'Layers that differ from the source ({len(off)})', f'有 {len(off)} 层与源工程不一致')}: {html.escape(', '.join(off))}</p>")
     if differs:
-        parts += [f"<p class='verdict bad'>有 {len(differs)} 类对象与源工程不一致 / Objects that differ from the source's:</p>", _list(differs)]
+        parts += [f"<p class='verdict bad'>{say('Objects that differ from the source:', f'有 {len(differs)} 类对象与源工程不一致')}</p>", _list(differs, zh)]
     if not off and not differs:
-        parts.append("<p class='verdict good'>读回的工程与源工程一致 / The project read back is the source's</p>")
+        parts.append(f"<p class='verdict good'>{say('The project matches its source', '读回的工程与源工程一致')}</p>")
     if at := report.get("whole_board_off_mm"):
-        parts.append(f"<p>整块 PCB 在图纸上平移了 {at[0]}, {at[1]} mm，不影响生产；已对齐后再比对。 / The whole board lies {at[0]}, {at[1]} mm elsewhere on its sheet, which no factory sees: compared after moving it back.</p>")
-    parts += ["<h2>逐项对比 <small>Objects of the source that were compared: nets, places, sizes</small></h2><table>",
-              *(_row((html.escape(word(what)), n)) for what, n in report["compared"].items()), "</table>"]
+        parts.append(f"<p>{say(f'The whole board lies {at[0]}, {at[1]} mm elsewhere on its sheet, which no factory sees: compared after moving it back.', f'整块 PCB 在图纸上平移了 {at[0]}, {at[1]} mm，不影响生产；已对齐后再比对。')}</p>")
+    parts += [head("Objects compared: nets, places, sizes", "逐项对比"), "<table>",
+              *(_row((name(what), n)) for what, n in report["compared"].items()), "</table>"]
     if layers:
         box = shapely.union_all([layer.here.envelope for layer in layers if not layer.here.is_empty] or [shapely.Point(0, 0)]).bounds
-        parts += [f"<h2>Gerber 逐层对比 <small>EasyEDA's own Gerber files against KiCad's of the source, tolerance {TOLERANCE} mm</small></h2><table>",
-                  _row(("层 / layer", "面积 / area, mm²", "多出 / more, mm²", "缺少 / less, mm²", "偏差 / within, mm"), "th"),
-                  *(_row((f"<span class={'good' if x.off.same else 'bad'}>{'✓' if x.off.same else '✗'}</span> {html.escape(word(x.name))}",
+        parts += [head(f"Gerber layers: EasyEDA's files of the result against KiCad's of the source, tolerance {TOLERANCE} mm", "Gerber 逐层对比"), "<table>",
+                  _row((say("layer", "层"), say("area, mm²", "面积"), say("more, mm²", "多出"), say("less, mm²", "缺少"), say("within, mm", "偏差")), "th"),
+                  *(_row((f"<span class={'good' if x.off.same else 'bad'}>{'✓' if x.off.same else '✗'}</span> {name(x.name)}",
                           *(round(v, 3) for v in (x.off.area, x.off.more.area, x.off.less.area)),
                           x.off.within if x.off.within is not None else "&gt; 0.5")) for x in layers), "</table>",
-                  "<p class=soft>灰色：一致；绿色：多出；红色：缺少。铺铜与文字不参与对比。 / Grey: the same; green: more; red: less. "
-                  "Poured copper and texts are left out: each program pours by its own rules and has its own letters.</p><div class=layers>",
-                  *(f"<figure><figcaption>{html.escape(word(x.name))}</figcaption>{picture(x, box)}</figure>" for x in layers), "</div>"]
+                  "<p class=soft>" + say("Grey: the same; green: more; red: less. Poured copper and texts are left out: each program pours by its own rules "
+                                         "and has its own letters.", "灰色：一致；绿色：多出；红色：缺少。铺铜与文字不参与对比。") + "</p><div class=layers>",
+                  *(f"<figure><figcaption>{name(x.name)}</figcaption>{picture(x, box)}</figure>" for x in layers), "</div>"]
     if editor := report.get("editor"):
-        parts += ["<h2>嘉立创EDA检查 <small>What EasyEDA says of the project</small></h2><table>",
-                  *(_row((html.escape(word(k.replace("_", " ").lower())), v if isinstance(v, int) else html.escape(_said(v)))) for k, v in editor.items()), "</table>"]
-    for title, key in (("转换中的改动 <small>Changed on the way</small>", "changed"), ("未转换 <small>Not carried over</small>", "not_carried"),
-                       ("源工程自身的不一致 <small>Where the source's own sheets and board differ</small>", "source_sheets_and_board_differ")):
+        parts += [head("What EasyEDA itself says of the project", "嘉立创EDA检查"), "<table>",
+                  *(_row((name(k.replace("_", " ").lower()), v if isinstance(v, int) else html.escape(_said(v)))) for k, v in editor.items()), "</table>"]
+    for title, key in ((head("Changed on the way", "转换中的改动"), "changed"), (head("Not carried over", "未转换"), "not_carried"),
+                       (head("Where the source's own sheets and board differ", "源工程自身的不一致"), "source_sheets_and_board_differ")):
         if lines := report.get(key):
-            parts += [f"<h2>{title}</h2>", _list([lines] if isinstance(lines, str) else lines)]
-    return (f'<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            parts += [title, _list([lines] if isinstance(lines, str) else lines, zh)]
+    return (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
             f"<title>{html.escape(report['title'])}</title><style>{STYLE}</style></head><body>{''.join(parts)}</body></html>\n")
 
 

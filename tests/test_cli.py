@@ -74,6 +74,9 @@ def test_a_layer_that_differs_is_said_and_drawn(tmp_path, called, capsys):
     assert facts["F.Cu"]["same"] and facts["B.SilkS"]["within_mm"] is None and facts["B.SilkS"]["less_mm2"] == 3.92
     text = page.read_text(encoding="utf-8")
     assert text.count("<svg") == 2 and text.count('class="less"') == 1 and "&lt;one&gt; thing" in text and "verdict bad" in text
+    assert not re.search("[\u4e00-\u9fff]", text)
+    assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", str(tmp_path / "x.epro2"), "--editor", "none", "--kicad-cli", "none", "--lang", "zh", "--report", str(page)]) == cli.DIFFERS
+    assert all(said in page.read_text(encoding="utf-8") for said in ('lang="zh"', "顶层铜 / F.Cu", "有 1 层与源工程不一致 / Layers that differ"))
     assert cli.main([str(tmp_path / "a.PcbDoc"), "--out", "x.epro2", "--report", "r.txt"]) == 2
 
 

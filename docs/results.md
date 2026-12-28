@@ -1,22 +1,23 @@
-# 公开工程实测结果 / Results on public projects
+# Results on public projects
 
-2026-12-26，easyeda-conv `949c882`，嘉立创EDA专业版 4.1.128，KiCad 10.0.9 和 11.0.0-rc1。每个工程的仓库、commit 和 sha256 都在 [`cases/projects.json`](../cases/projects.json) 中，可以重跑：
+Measured on 2026-12-26 with easyeda-conv `949c882`, EasyEDA Pro 4.1.128, KiCad 10.0.9 and 11.0.0-rc1. The repository, commit and
+sha256 of every project are in [`cases/projects.json`](../cases/projects.json), so the run can be repeated:
 
 ```
 python cases/run.py --projects --own
 ```
 
-每一行来自同一条命令：转换、读回比对、两套 EDA 的 Gerber 逐层对比（容差 0.02 mm）、编辑器 DRC。175 个工程中 171 个完成转换，1864 层中 1864 层一致；2 个没有可比的层（只有原理图，或没有板框和焊盘）。铺铜和文字不参与逐层对比。
+Each row comes from one command: convert, read back and compare, compare the Gerber files of both programs layer by layer (tolerance
+0.02 mm), run the editor's DRC. 171 of 175 projects convert, and 1864 of 1864 layers agree. Two projects have no layers to compare
+(sheets alone, or a board without an outline and pads). Poured copper and texts are not part of the layer comparison.
 
-`odb-quench_fmc_dac` 用 `a38bd4c` 重测。在 `949c882` 中它的底层铜少了一块（退出码 3）：这块铜皮里有一个孔在取整后只剩两个角，编辑器会把这样的整块铜皮从 Gerber 中省略。其余工程里没有这样的孔，所以没有重测。
+`odb-quench_fmc_dac` was measured again with `a38bd4c`. In `949c882` its bottom layer lacked an area of copper (exit code 3): rounding
+had left two corners of a hole in it, and the editor leaves such an area out of its Gerber files. No other project here has such a
+hole, so the others were not repeated.
 
-*Every row comes from one command: conversion, comparison after reading back, the Gerber files of both programs layer by layer (0.02 mm), and the editor's DRC. 171 of 175 projects convert, 1864 of 1864 layers agree; 2 have no layers to compare: sheets alone, or a board without an outline and pads. Poured copper and texts are left out of the layers.*
+## By format
 
-*`odb-quench_fmc_dac` was measured again with `a38bd4c`. In `949c882` its bottom layer lacked an area of copper (exit code 3): rounding had left two corners of a hole in it, and the editor leaves such an area out of its Gerber files. No other project here has such a hole, so the others were not repeated.*
-
-## 按来源 / By format
-
-| 来源 / from | 工程 / projects | 已转换 / converted | 每层一致，在可比的工程中 / every layer the same, of those with layers to compare | 有网络仅迁移后断开 / with a net open only here | 自带导入：全部一致 / own import: nothing differs |
+| Source | Projects | Converted | Every layer the same, of those with layers | With a net open only after the move | Editor's own import: nothing differs |
 | --- | --- | --- | --- | --- | --- |
 | KiCad | 18 | 18 | 18/18 | 0 | 0/18 |
 | Altium | 25 | 25 | 25/25 | 0 | 0/25 |
@@ -33,58 +34,58 @@ python cases/run.py --projects --own
 | CADSTAR | 2 | 2 | 2/2 | 0 | – |
 | OrCAD | 1 | 1 | – | 0 | – |
 | ODB++ | 69 | 66 | 66/66 | 0 | – |
-| 合计 / all | 175 | 171 | 169/169 | 1 | 0/71 |
+| **All** | 175 | 171 | 169/169 | 1 | 0/71 |
 
+## Not converted
 
-## 未转换 / Not converted
+- `re-arm_pub`: EasyEDA's own netlist differs on 20 pins (pin: source, EasyEDA): C1.2: 'Net-(U1A-~OE~)', 'GND'; C2.2: 'Net-(C2-MINUS)', 'GND'; C24.2: None, 'U5_1'; C3.2: 'Net-(C2-MINUS)', 'GND'; C8.1: None, 'Net-(A1-A)'; JP1.2: None, 'F1_2'; L5.1: None, 'Net-(D3-K)'; R1.1: 'Net-(U1A-~OE~)', 'GND'. On the project's own board these pins have the nets that EasyEDA finds: KiCad 11's importer of DipTrace sheets loses some connections, and no file is written.
+- `odb-supercon_2022`: Expansion.tgz has no nets and no parts (eda/data): it is a drawing for the factory, not a design
+- `odb-motor_control_board`: Motor.tgz has no copper layers: whoever exported it left them out
+- `odb-usb_oscope_stm32_h7232zg`: USB_Oscilloscope.tgz has no copper layers: whoever exported it left them out
 
-- `re-arm_pub`：EasyEDA's own netlist differs on 20 pins (pin: source, EasyEDA): C1.2: 'Net-(U1A-~OE~)', 'GND'; C2.2: 'Net-(C2-MINUS)', 'GND'; C24.2: None, 'U5_1'; C3.2: 'Net-(C2-MINUS)', 'GND'; C8.1: None, 'Net-(A1-A)'; JP1.2: None, 'F1_2'; L5.1: None, 'Net-(D3-K)'; R1.1: 'Net-(U1A-~OE~)', 'GND'。该工程自己的 PCB 上，这里列出的引脚的网络与嘉立创EDA读到的相同：KiCad 11 的 DipTrace 原理图导入器丢失了一部分连接，所以没有输出文件。 / *On the project's own board the pins named here have the nets that EasyEDA finds: KiCad 11's importer of DipTrace sheets loses some connections, and no file is written.*
-- `odb-supercon_2022`：Expansion.tgz has no nets and no parts (eda/data): it is a drawing for the factory, not a design
-- `odb-motor_control_board`：Motor.tgz has no copper layers: whoever exported it left them out
-- `odb-usb_oscope_stm32_h7232zg`：USB_Oscilloscope.tgz has no copper layers: whoever exported it left them out
+## Layers that differ
 
-## 有层不一致 / Layers that differ
+None.
 
-- 无
+## Nets open only after the move
 
-## 仅迁移后断开的网络 / Nets open only after the move
+- `BeagleBone-AI`: GND_EARTH, TYPEC_VBUS, VDD_1V8, VDD_3V3, VDD_GPU
 
-- `BeagleBone-AI`：GND_EARTH, TYPEC_VBUS, VDD_1V8, VDD_3V3, VDD_GPU
+## ODB++ jobs seen for the first time
 
-## ODB++：未见过的文件 / Jobs seen for the first time
+Version `817d7cc` was frozen and then run once on 38 public ODB++ jobs that had never been opened before:
 
-版本 `817d7cc` 冻结后，第一次运行 38 个从未打开过的公开 ODB++：
-
-| | 首次运行 | 修正后（`949c882`） |
+| | First run | After the fixes (`949c882`) |
 |---|---|---|
-| 全部层一致 | 29 | 35 |
-| 有层不一致 | 5 | 0 |
-| 拒绝 | 4 | 3 |
+| Every layer the same | 29 | 35 |
+| A layer differs | 5 | 0 |
+| Refused | 4 | 3 |
 
-首次运行发现的问题：只在底层有焊盘的孔被写到两面；与孔一样大的焊盘多出 0.005 mm 的环；边缘半孔的阻焊开窗伸出板外；孔很多的大面积丝印被误判为不同。剩下的 3 个没有可转换的内容：两个导出时没有铜层，一个不是 ODB++。有许可证的 20 个已加入下表。
+What the first run brought up: holes with a land on the bottom only were written on both sides; pads as large as their hole got a ring
+of 0.005 mm; the mask openings of half holes at the edge reached beyond the board; large areas of silkscreen with many holes were taken
+for different. The 3 jobs still refused hold nothing to convert: two were exported without copper, one is no ODB++. The 20 jobs that
+have a license were added to the table below.
 
-*After freezing `817d7cc`, 38 public ODB++ jobs never opened before were run once: 29 the same on every layer, 5 with a layer that differs, 4 refused. The faults were mended since; in `949c882` all 35 that hold copper agree; the 3 refused now hold nothing to convert: two were exported without copper, one is no ODB++.*
+## The ODB++ reader against Altium's own Gerber files
 
-## ODB++ 读取器与 Altium 自己的 Gerber / The ODB++ reader against Altium's own Gerber files
+easyeda-conv reads ODB++ itself, so the reader was also held against the Gerber files that Altium wrote beside the job in 126 public
+repositories. 103 can be compared: 45 agree on every layer, 55 differ in at least one, 2 did not finish, 1 was refused. The reasons
+were looked into in samples, not one by one: Gerber files of another revision, drawing frames in the Gerber files, inner lands that
+the job lacks, corners of octagons and thermals that the two formats draw differently.
 
-ODB++ 由本工具自己读取，所以另外用原厂文件核对：126 个公开仓库在 ODB++ 旁边附有 Altium 导出的 Gerber，其中 103 个可以比较。45 个全部层一致，55 个至少有一层不同，2 个没有比完，1 个被拒绝。不同的原因只抽查过，没有逐个证明：Gerber 与 ODB++ 来自不同版本的 PCB；Gerber 带有图框；ODB++ 缺少未连接内层的焊盘，而 Gerber 有；八角焊盘的切角和热焊盘的端头两种格式本来就不同。
+## The way back to KiCad
 
-*ODB++ is read by this tool itself, so the reader was held against the Gerber files Altium wrote beside 126 public jobs. 103 can be compared: 45 agree on every layer, 55 differ in at least one, 2 did not finish, 1 was refused. The reasons were looked into in samples, not one by one: files of another revision, frames in the Gerber files, inner lands that the job lacks, corners of octagons and thermals that the two formats draw differently.*
-
-
-## 转回 KiCad / The way back
-
-84 个转换得到的 `.eprj2` 再用 `easyeda-conv 工程.eprj2 --out 文件夹` 转成 KiCad 工程（easyeda-conv `579369f`）：83 个读回后与嘉立创EDA工程逐项一致，并且没有新断开的网络。其余 1 个：
-
-*84 of the converted `.eprj2` projects were turned into KiCad projects by `easyeda-conv project.eprj2 --out folder`: 83 read back equal in every item and have no net that is open only there. The other 1:*
+84 of the converted `.eprj2` projects were turned into KiCad projects with `easyeda-conv project.eprj2 --out folder` (easyeda-conv
+`579369f`). 83 read back equal in every item and have no net that is open only there. The other one:
 
 - `KindaM3h-24`: DIFFERS connections: joined in the source, open here by the DRC: GND, VPLL19, VREFO
 
-## 逐个工程 / Each project
+## Every project
 
-“KiCad 在源工程中发现”是 KiCad 对源工程的同类检查：这些问题迁移前就有。KiCad 每类最多列出 199 或 499 个，此时标 “+”。
+"What KiCad finds in the source" is KiCad's own check of the source for the same kinds of error: they were there before the move. KiCad
+lists no more than 199 or 499 of a kind; `+` marks those.
 
-| 工程 / project | 来源 / from | Gerber 层一致 / layers the same | 仅迁移后断开 / open only here | DRC | KiCad 在源工程中发现 / KiCad finds in the source | 自带导入：层一致，错误引脚 / own import: layers, pins on a wrong net |
+| Project | Source | Layers the same | Open only after the move | DRC errors | What KiCad finds in the source | Editor's own import: layers the same, pins on a wrong net |
 | --- | --- | --- | --- | --- | --- | --- |
 | [OpenLightingProject/rp2040-dmxsun](https://github.com/OpenLightingProject/rp2040-dmxsun/tree/f3b1749c982da85770dc9a11eada035404edc25d) `rp2040-dmxsun-00` | KiCad | 10/10 | 0 | 0 |  | 8/10, 0 pins |
 | [OpenLightingProject/rp2040-dmxsun](https://github.com/OpenLightingProject/rp2040-dmxsun/tree/f3b1749c982da85770dc9a11eada035404edc25d) `rp2040-dmxsun-01` | KiCad | 10/10 | 0 | 8 | hole_clearance 4 | 9/10, 0 pins |
@@ -188,10 +189,10 @@ ODB++ 由本工具自己读取，所以另外用原厂文件核对：126 个公�
 | [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `DEMO` | Protel Autotrax | 10/10 | 0 | 17 | clearance 250, shorting_items 5 |  |
 | [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `DEMOSMD` | Protel Autotrax | 10/10 | 0 | 1398 | clearance 245, hole_clearance 196, shorting_items 174, 88 nets open |  |
 | [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `cds2f_14066-20316FBRD` | Fabmaster | 12/12 | 0 | 4 | clearance 155 |  |
-| [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `pcad_4layer_glyph_test_ascii` | P-CAD | 没有可比的层 / no layers to compare | 0 | 0 |  |  |
+| [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `pcad_4layer_glyph_test_ascii` | P-CAD | no layers to compare | 0 | 0 |  |  |
 | [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `test2_layer_side` | CADSTAR | 10/10 | 0 | 0 |  |  |
 | [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `minimal_route_offset_curved_track` | CADSTAR | 10/10 | 0 | 0 |  |  |
-| [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `RR_MR3610_TRANSMITTER` | OrCAD | 没有可比的层 / no layers to compare | 0 | 1 |  |  |
+| [KiCad/kicad-source-mirror](https://github.com/KiCad/kicad-source-mirror/tree/0ddb26684c89ade26b0667bcb0920ddc01bd20d7) `RR_MR3610_TRANSMITTER` | OrCAD | no layers to compare | 0 | 1 |  |  |
 | [Alexandru730/E-book-reader](https://github.com/Alexandru730/E-book-reader/tree/52e9467b4fd4e4a2fe9bd0787bb2902859760bce) `odb-e-book-reader` | ODB++ · Autodesk Fusion | 10/10 | 0 | 3066 | copper_edge_clearance 17, 1 nets open |  |
 | [AmalRajKC/SylionX](https://github.com/AmalRajKC/SylionX/tree/7d152a21fd26b11f43a7651f99b121c0744703a3) `odb-sylionx` | ODB++ · Altium Designer | 12/12 | 0 | 51 | copper_edge_clearance 46, 1 nets open |  |
 | [Amaliaaa07/temaTSC](https://github.com/Amaliaaa07/temaTSC/tree/49e98dede9f107662fabf8cd3eda57eb16bcff11) `odb-tematsc` | ODB++ · Autodesk Fusion | 12/12 | 0 | 0 |  |  |
@@ -261,4 +262,3 @@ ODB++ 由本工具自己读取，所以另外用原厂文件核对：126 个公�
 | [smartgrids-aau/Mechalino_Arena](https://github.com/smartgrids-aau/Mechalino_Arena/tree/c3a5273b03e7e33b3eaac7e9d5e9fa0ec81fee42) `odb-mechalino_arena` | ODB++ · Altium Designer | 10/10 | 0 | 8 | copper_edge_clearance 2, 1 nets open |  |
 | [vksesham/nRF54L15_miniDevKit_Altium_PCB](https://github.com/vksesham/nRF54L15_miniDevKit_Altium_PCB/tree/8170836071ea7439bcd8e950b4f3c24266c8c735) `odb-nrf54l15_minidevkit_altium_pcb` | ODB++ · Altium Designer | 12/12 | 0 | 120 | copper_edge_clearance 80, shorting_items 41 |  |
 | [weihaohuang131/ese516_team](https://github.com/weihaohuang131/ese516_team/tree/cfc6a87adeca077f8a58f527c35f2a91c9456cd1) `odb-ese516_team` | ODB++ · Altium Designer | 12/12 | 0 | 4 | 1 nets open |  |
-

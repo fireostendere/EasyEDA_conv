@@ -1,37 +1,39 @@
-# 验收案例
+# Example cases
 
-每个案例像用户一样运行 `easyeda-conv` 命令，并检查退出码、报告和生成的文件是否符合预期。
+Each case runs `easyeda-conv` the way a user would and compares the exit code, the report and the written files with what they have to be.
 
 ```
-python cases/run.py                    # 全部案例
-python cases/run.py altium broken      # 只运行其中几个
-python cases/run.py --projects         # projects.json 中的公开工程，按固定 commit 下载并核对 sha256
-python cases/run.py --projects PADS    # 其中一种来源格式（ODB++ 等），或按名称选择
-python cases/run.py --projects --own   # 同时检查编辑器自带导入功能对同一工程的结果
+python cases/run.py                    # all cases
+python cases/run.py altium broken      # some of them
+python cases/run.py --projects         # the public projects of projects.json, fetched and checked by sha256
+python cases/run.py --projects PADS    # those of one source format (ODB++ and so on), or some by name
+python cases/run.py --projects --own   # the same, and what the editor's own import makes of each
 ```
 
-运行前先安装（见[首页](../README.md)）并执行 `easyeda-conv doctor`。结果写入 `cases/out/`；全部符合预期时退出码为 0。
+Install the program first (see the [main page](../README.md)) and run `easyeda-conv doctor`. Everything is written to `cases/out/`. The
+exit code is 0 when every case gave what it has to give.
 
-| 案例 | 输入 | 命令 | 预期结果 |
+| Case | Input | Command | Expected |
 |---|---|---|---|
-| `kicad` | KiCad 四层板，原理图 + PCB：[mikoto](https://github.com/zhiayang/mikoto) | `--out mikoto.eprj3` | 退出码 0；12 层全部一致；DRC 0 错误 |
-| `altium` | Altium 工程，原理图 + PCB：[WUTE_PDB](https://github.com/Caler10/WUTE_PDB_STM32F407_FreeRTOS) | `--out pdb.eprj3` | 退出码 0；12 层全部一致；DRC 0 错误 |
-| `eagle` | Eagle 四层板，原理图 + PCB：[prudaq](https://github.com/google/prudaq) | `--out prudaq.epro2` | 退出码 0；12 层全部一致 |
-| `odb` | Altium Designer 导出的 ODB++，四层板，带盲孔和埋孔：[wolv](https://github.com/wolvwatch/wolv) | `--out wolv.eprj2` | 退出码 0；16 层（含各组钻孔）全部一致；DRC 0 错误 |
-| `broken` 异常 | 从中间截断的 Eagle 文件 | `--out broken.epro2` | 退出码 2；说明原因；不生成任何文件 |
-| `moved` 异常 | `eagle` 案例的结果，其中一条走线被移动 0.1 mm | `--check prudaq-moved.epro2` | 退出码 3；指出 F.Cu 层和这条走线 |
-| `imported` 异常 | 编辑器自带导入得到的 KiCad 示例 `ecc83-pp` | `--check ecc83-own.epro2` | 退出码 3；指出原理图上电源与 GND 短接 |
-| `back` | `kicad` 案例的结果 | `--out back/` | 退出码 0；得到的 KiCad 工程与嘉立创EDA工程一致 |
+| `kicad` | KiCad, four layers, schematic and board: [mikoto](https://github.com/zhiayang/mikoto) | `--out mikoto.eprj3` | exit code 0; all 12 layers the same; 0 DRC errors |
+| `altium` | Altium project, schematic and board: [WUTE_PDB](https://github.com/Caler10/WUTE_PDB_STM32F407_FreeRTOS) | `--out pdb.eprj3` | exit code 0; all 12 layers the same; 0 DRC errors |
+| `eagle` | Eagle, four layers, schematic and board: [prudaq](https://github.com/google/prudaq) | `--out prudaq.epro2` | exit code 0; all 12 layers the same |
+| `odb` | ODB++ written by Altium Designer, four layers, blind and buried vias: [wolv](https://github.com/wolvwatch/wolv) | `--out wolv.eprj2` | exit code 0; all 16 layers the same, each set of drills included; 0 DRC errors |
+| `broken` | an Eagle file cut off in the middle | `--out broken.epro2` | exit code 2; the reason is given; no file is written |
+| `moved` | the result of `eagle` with one track moved by 0.1 mm | `--check prudaq-moved.epro2` | exit code 3; names layer F.Cu and the track |
+| `imported` | KiCad's demo `ecc83-pp` as the editor's own import makes it | `--check ecc83-own.epro2` | exit code 3; names the supply shorted to GND on the schematic |
+| `back` | the result of `kicad` | `--out back/` | exit code 0; the KiCad project matches the EasyEDA project |
 
-输入文件来自公开仓库，按原样保存，许可证为 Apache-2.0 或 MIT，放在各自的文件夹中：
+The input files are unchanged copies from public repositories, each in a folder with its license and the sha256 of every file
+(`SOURCE.md`):
 
-| 文件夹 | 仓库 | commit |
-|---|---|---|
-| `kicad-mikoto` | zhiayang/mikoto | `86318f6c69495b8308354b6393d85229177b26ae` |
-| `altium-pdb` | Caler10/WUTE_PDB_STM32F407_FreeRTOS，`Hardware/PDB_V1.0/Projects/PDB_V1.0_MultiBoard/PDB_V1.0_Core` | `879fbd1505edb9abd8a5fdd96d7114b7058813b3` |
-| `eagle-prudaq` | google/prudaq，`eagle` | `8ef53f45aab16a095edc50d1e144e191d13303c1` |
-| `odb-wolv` | wolvwatch/wolv，`Hardware/SmartWatch/output/ODB` | `818b1b9c7944c09158579de924da8713d8dc9c17` |
+| Folder | Repository | Commit | License |
+|---|---|---|---|
+| `kicad-mikoto` | zhiayang/mikoto | [`86318f6`](https://github.com/zhiayang/mikoto/tree/86318f6c69495b8308354b6393d85229177b26ae) | Apache-2.0 |
+| `altium-pdb` | Caler10/WUTE_PDB_STM32F407_FreeRTOS | [`879fbd1`](https://github.com/Caler10/WUTE_PDB_STM32F407_FreeRTOS/tree/879fbd1505edb9abd8a5fdd96d7114b7058813b3/Hardware/PDB_V1.0/Projects/PDB_V1.0_MultiBoard/PDB_V1.0_Core) | Apache-2.0 |
+| `eagle-prudaq` | google/prudaq | [`8ef53f4`](https://github.com/google/prudaq/tree/8ef53f45aab16a095edc50d1e144e191d13303c1/eagle) | Apache-2.0 |
+| `odb-wolv` | wolvwatch/wolv | [`818b1b9`](https://github.com/wolvwatch/wolv/tree/818b1b9c7944c09158579de924da8713d8dc9c17/Hardware/SmartWatch/output/ODB) | MIT |
 
-`imported` 使用 KiCad 自带的示例工程；如果安装 KiCad 时没有选择示例，该案例会跳过。
+`imported` uses a demo that comes with KiCad and is left out if KiCad was installed without its demos.
 
-AI 助手用同一批工程完成两个任务的运行记录：[agent](agent/README.md)。
+Two of these projects given to an AI agent, with the requests, the expected answers and a whole conversation: [agent](agent/README.md).

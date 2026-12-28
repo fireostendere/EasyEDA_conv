@@ -5,10 +5,20 @@ build-backend = "hatchling.build"
 [project]
 name = "easyeda-conv"
 dynamic = ["version"]
-description = "Projects of other PCB tools as EasyEDA Pro projects, read back and compared with their source"
+description = "Convert PCB projects from Altium, KiCad, Eagle, PADS, OrCAD/Allegro and others to EasyEDA Pro, checked against their source"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+keywords = ["pcb", "eda", "easyeda", "kicad", "altium", "eagle", "odb++", "gerber", "converter"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Manufacturing",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
 dependencies = ["nodejs-wheel-binaries>=22", "olefile>=0.47,<1", "shapely>=2,<3"]
 
 [project.scripts]

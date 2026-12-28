@@ -1,0 +1,30 @@
+name: A project converts wrong or not at all
+description: The conversion is refused, crashes, or the result differs from the source
+labels: [bug]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Source tool and version
+      placeholder: Altium Designer 24, KiCad 10.0.9, ODB++ from Xpedition
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The command and everything it printed
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `easyeda-conv doctor`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files or a link to them
+      description: The source project, or a small board with the same fault, and the .json report if there is one. Attach only what you may publish.

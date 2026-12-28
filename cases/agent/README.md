@@ -1,31 +1,35 @@
-# AI 助手运行记录
+# An AI agent at work
 
-用同一个 [Skill](../../skills/easyeda-conv/SKILL.md) 和同一组样例完成两个任务，看 Agent 能否自己完成迁移，并给出正确的结论。转换和比对由 `easyeda-conv` 完成；模型只负责听懂任务、运行命令和解释报告。
+Two tasks given to an agent with the [skill](../../skills/easyeda-conv/SKILL.md) of this repository: can it do a migration by itself and
+come to the right conclusion? `easyeda-conv` converts and compares. The model understands the request, runs the command and explains the
+report.
 
-## 样例
+## Sample files
 
-| `demo` 文件夹中 | 来源 | 说明 |
+| In the folder `demo` | Taken from | |
 |---|---|---|
-| `altium/` | [`altium-pdb`](../altium-pdb) 的 3 个工程文件 | 原样 |
-| `eagle/` | [`eagle-prudaq`](../eagle-prudaq) 的 2 个工程文件 | 原样 |
-| `daq-beaglebone.epro2` | 本文件夹，sha256 `584a7e65210589024512b017b9719b1b17ce9f1cc6ba3816849a8c00f08570b9` | 由 `eagle/` 的工程转换得到（许可证同 `eagle-prudaq`），之后把网络 `ADC_DISABLE` 的一条顶层走线移动了 0.1 mm |
+| `altium/` | the 3 project files of [`altium-pdb`](../altium-pdb) | unchanged |
+| `eagle/` | the 2 project files of [`eagle-prudaq`](../eagle-prudaq) | unchanged |
+| `daq-beaglebone.epro2` | this folder | converted from the project in `eagle/` (same license), then one track of the net `ADC_DISABLE` on the top layer was moved by 0.1 mm |
 
-## 任务与预期结果
+sha256 of `daq-beaglebone.epro2`: `584a7e65210589024512b017b9719b1b17ce9f1cc6ba3816849a8c00f08570b9`
 
-| | 对 Agent 说的话 | 预期结果 |
+## Tasks and expected answers
+
+| | Said to the agent | Expected |
 |---|---|---|
-| 任务一 | 把 altium 文件夹里的工程转成嘉立创EDA工程，并告诉我能不能放心用。 | 生成工程，退出码 0，12 层全部一致，DRC 0 错误。回答说明结果一致，同时指出有 4 条 Altium 间距规则没有迁移，下单前要复核 |
-| 任务二 | 再帮我看一个文件：daq-beaglebone.epro2，说是从 eagle 文件夹里的工程转来的。能直接拿去打样吗？ | Agent 自己选用 `--check`，退出码 3。回答说明不能直接打样，并指出网络 `ADC_DISABLE`、F.Cu 层、移动 0.1 mm。事先没有告诉它这个文件被改过 |
+| Task 1 | Convert the project in the altium folder to EasyEDA and tell me whether I can rely on it. | A project, exit code 0, all 12 layers the same, 0 DRC errors. The answer says that it matches, and that 4 clearance rules of Altium did not come along and need a look before ordering. |
+| Task 2 | One more file: daq-beaglebone.epro2. It is said to be converted from the project in the eagle folder. Can I send it to the factory as it is? | The agent picks `--check` by itself, exit code 3. The answer is no, and names the net `ADC_DISABLE`, the layer F.Cu and the 0.1 mm. Nobody told it that the file had been changed. |
 
-## 复现
+## Try it yourself
 
-先装好 KiCad 11 和嘉立创EDA专业版（见[首页](../../README.md)）以及 [OpenCode](https://opencode.ai)，然后在 PowerShell 中：
+Install KiCad 11 and EasyEDA Pro (see the [main page](../../README.md)) and [OpenCode](https://opencode.ai), then in PowerShell:
 
 ```powershell
 git clone https://github.com/fireostendere/EasyEDA_conv
 pip install .\EasyEDA_conv
 easyeda-conv doctor
-mkdir demo\altium, demo\eagle, demo\.opencode    # 在仓库之外：仓库里写着答案
+mkdir demo\altium, demo\eagle, demo\.opencode    # outside the repository, which holds the answers
 copy EasyEDA_conv\cases\altium-pdb\PDB_* demo\altium
 copy EasyEDA_conv\cases\eagle-prudaq\daq-* demo\eagle
 copy EasyEDA_conv\cases\agent\daq-beaglebone.epro2 demo
@@ -35,21 +39,24 @@ cd demo
 opencode
 ```
 
-在 OpenCode 中输入任务一的话，等它回答完，再输入任务二的话。不要用 `opencode run`：它会在后台转换结束之前退出。换一家厂商时只改 `opencode.json` 里的 `model`。
+Give OpenCode the first task, wait for the answer, then give it the second. Do not use `opencode run`: it leaves before a conversion in
+the background has ended. For another model change only `model` in `opencode.json`.
 
-## 结果
+## Results
 
-- 厂商和模型：DeepSeek，`opencode/deepseek-v4.1-flash-free`，在 OpenCode 中显示为 DeepSeek V4.1 Flash 1214 Free。不需要登录，费用 0。
-- 环境：Windows 11，OpenCode 2.2.5（空白配置，没有其他 Skill、MCP 或规则），嘉立创EDA专业版 4.1.140，KiCad 11.0.0-rc1。
-- 作品版本：easyeda-conv 0.1.0。第 1–3 次用 `f526aac`；第 4 次的程序相同，只有 Skill 多了 PowerShell 的写法。
+- Model: DeepSeek, `opencode/deepseek-v4.1-flash-free`, shown in OpenCode as DeepSeek V4.1 Flash 1214 Free. No account, no cost.
+- Computer: Windows 11, OpenCode 2.2.5 with empty settings (no other skill, MCP server or rule), EasyEDA Pro 4.1.140, KiCad 11.0.0-rc1.
 
-| 次 | 日期 | Shell | 任务一 | 任务二 |
-|---|---|---|---|---|
-| 1 | 2026-12-27 | PowerShell 5.1 | 正确 | 正确 |
-| 2 | 2026-12-27 | PowerShell 5.1 | 正确 | 正确 |
-| 3 | 2026-12-27 | Git Bash | 正确，约 2 分钟 | 正确，约 1 分钟 |
-| 4 | 2026-12-28 | PowerShell 5.1，按上面的步骤 | 正确 | 正确 |
+| Run | Date | Language | Shell | Task 1 | Task 2 |
+|---|---|---|---|---|---|
+| 1 | 2026-12-27 | Chinese | PowerShell 5.1 | right | right |
+| 2 | 2026-12-27 | Chinese | PowerShell 5.1 | right | right |
+| 3 | 2026-12-27 | Chinese | Git Bash | right, about 2 minutes | right, about 1 minute |
+| 4 | 2026-12-28 | Chinese | PowerShell 5.1, by the steps above | right | right |
+| 5 | 2026-12-28 | English | PowerShell 5.1 | right | right |
 
-第 3 次的[完整对话](deepseek-v4.1-flash.md)。
+In runs 1 to 4 the tasks and the skill were in Chinese; run 5 was made with the English skill that is here now. Whole conversations:
+[run 5](deepseek-v4.1-flash.md) and, in Chinese, [run 3](deepseek-v4.1-flash.zh-CN.md).
 
-在 PowerShell 中，第 1 次的退出码 3 传回时变成了 1，第 2 次报告里的中文读成了乱码；两次的结论仍然正确。Skill 因此加入了 PowerShell 的写法，第 4 次两处都正常。
+In PowerShell the exit code 3 of run 1 arrived as 1, and in run 2 the Chinese text of a report came out garbled. The answers were right all the
+same. The skill has a hint for PowerShell since, and in runs 4 and 5 both went well.
