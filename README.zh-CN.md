@@ -123,7 +123,7 @@ KiCad 工程以源工程本身为参考；Altium 和 Eagle 以 KiCad 11 读取�
 ## 工作原理
 
 ```mermaid
-flowchart LR
+flowchart TD
   S[源工程] -->|KiCad 导入器| K[KiCad 工程]
   O[ODB++] -->|本工具读取| K
   K -->|编辑器自带转换引擎| D[初稿]
