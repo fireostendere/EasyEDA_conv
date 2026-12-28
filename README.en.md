@@ -122,7 +122,7 @@ python cases/run.py         # needs both
 
 ## Origin
 
-This repository was started on 2026-12-25, during the contest. Its first commits come from the author's own open-source project
+This repository was started on 2026-12-25. Its first commits come from the author's own open-source project
 [makePCB](https://github.com/fireostendere/makePCB) (Apache-2.0) with their real dates: the EasyEDA Pro reader and the KiCad
 and DipTrace converters, written 2026-12-21 to 2026-12-23; and `geom.py`, `text.py`, `xml_load.py`, `board_reader.py` and
 `schematic_reader.py`, older base code of that project (from 2026-11-28 on), brought over from makePCB's `f294629` in one

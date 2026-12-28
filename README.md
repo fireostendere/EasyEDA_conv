@@ -1,6 +1,6 @@
 # EDA工程迁移器：多格式转嘉立创EDA并自证一致
 
-`#嘉立创EDA AI生态热身赛` 工具生态赛道 · [English](README.en.md) · [验收案例](cases/README.md) · [公开工程实测结果](docs/results.md)
+[English](README.en.md) · [验收案例](cases/README.md) · [公开工程实测结果](docs/results.md)
 
 把 Altium、KiCad、Eagle、PADS、OrCAD/Allegro 等工程转成嘉立创EDA专业版工程，原理图和 PCB 一起转；其他工具的 PCB 可以通过它们导出的 ODB++ 转换。**每次都证明没有搬错**：
 
@@ -201,7 +201,7 @@ python cases/run.py         # 需要两者
 
 ## 来源声明
 
-本仓库于 2026-12-25 赛事期间新建。最初的提交来自作者本人的开源项目 [makePCB](https://github.com/fireostendere/makePCB)（Apache-2.0），保留真实日期：
+本仓库新建于 2026-12-25。最初的提交来自作者本人的开源项目 [makePCB](https://github.com/fireostendere/makePCB)（Apache-2.0），保留真实日期：
 
 - 嘉立创EDA专业版读取器、KiCad 和 DipTrace 转换器写于 2026-12-21 至 2026-12-23；
 - `geom.py`、`text.py`、`xml_load.py`、`board_reader.py`、`schematic_reader.py` 是该项目较早的基础代码，写于 2026-11-28 以后，在一次提交中从 makePCB 的 `f294629` 带入。
